@@ -17,14 +17,21 @@
 
 [功能与配置指南](code/docs/features.md) 按实验问题介绍实现和参数。示例从默认配置生成，接入本地模型和数据后即可试跑，无需历史实验目录。
 
-| 想了解什么 | 入口 |
+| 功能 | 介绍内容 |
 |---|---|
-| 官方 EM-LLM 和项目默认各走哪条路线 | [默认配置对照](code/docs/features.md#默认配置对照) |
-| 每次读多少内容，什么时候必须结束事件 | [执行块与增长方式](code/docs/features.md#执行块与增长方式) · [硬边界与事件长度](code/docs/features.md#硬边界与事件长度) |
-| 如何产生候选切点，如何向左或向右移动 | [五种分割方法](code/docs/features.md#五种分割方法) · [原生与双向边界搜索](code/docs/features.md#原生与双向边界搜索) |
-| 前向保留哪些历史，如何检索事件及前后邻居 | [上下文策略](code/docs/features.md#上下文策略) · [历史事件检索](code/docs/features.md#历史事件检索) |
-| 分割时检索与提问时检索有什么区别 | [分割与问答](code/docs/features.md#分割与问答) |
-| 如何修改配置并比较切点 | [单对话对照示例](code/docs/features.md#单对话对照示例) |
+| [官方路线](code/docs/features.md#默认配置对照) | EM-LLM 官方配置与本项目的区别 |
+| [执行块](code/docs/features.md#执行块与增长方式) | `exc_block_size`、`n_local` |
+| [增长方式](code/docs/features.md#执行块与增长方式) | Fixed、Message、Round |
+| [硬边界](code/docs/features.md#硬边界与事件长度) | Session 隔离、跨 Session 上下文 |
+| [分割方法](code/docs/features.md#五种分割方法) | S、SM、SC、SMC、SMC_RATIO |
+| [边界搜索](code/docs/features.md#原生与双向边界搜索) | 原生左搜、双向搜索、非对称搜索 |
+| [图构建](code/docs/features.md#母图与子图) | 母图、子图、Buffer |
+| [上下文策略](code/docs/features.md#上下文策略) | Reset、Local、Full、Recall |
+| [检索策略](code/docs/features.md#历史事件检索) | `first_token`、`em_llm` |
+| [邻接检索](code/docs/features.md#相似度检索与前后邻接检索) | Contiguity Buffer、前后事件、预算分配 |
+| [记忆与问答](code/docs/features.md#分割与问答) | Evidence-level Association、E0、E1-M、E1-C |
+
+[单对话对照示例](code/docs/features.md#单对话对照示例) · [在示例上切换其他功能](code/docs/features.md#在示例上切换其他功能)
 
 ## 快速开始
 
