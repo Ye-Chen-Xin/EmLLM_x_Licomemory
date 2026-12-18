@@ -1,0 +1,55 @@
+# v4 target configuration. Server Codex must implement and validate these keys.
+schema_version: 1
+repos: {lico: ../documents/LiCoMemory-main, em: ../documents/EM-LLM-model-main}
+dataset: {name: LoCoMo, root: ./data/locomo10.json, isolate_conversations: true}
+output: ./artifacts/v1.0.0
+runtime:
+  device_ids: auto
+  parallelism: auto  # first visible device, or layer_shard
+  devices_per_replica: auto
+  dtype: bfloat16
+  allow_paid_api: false
+  max_requests: 0
+  max_usd: 0
+  allow_full_run: false
+profiles:
+  q25_05b_inst: {id: Qwen/Qwen2.5-0.5B-Instruct, revision: resolve_and_lock}
+  q25_15b_inst: {id: Qwen/Qwen2.5-1.5B-Instruct, revision: resolve_and_lock}
+  q25_7b_inst: {id: Qwen/Qwen2.5-7B-Instruct, revision: resolve_and_lock}
+  q3_06b_inst: {id: Qwen/Qwen3-0.6B, revision: resolve_and_lock, enable_thinking: false}
+  q3_17b_inst: {id: Qwen/Qwen3-1.7B, revision: resolve_and_lock, enable_thinking: false}
+  q3_4b_inst: {id: Qwen/Qwen3-4B, revision: resolve_and_lock, enable_thinking: false}
+  q3_8b_inst: {id: Qwen/Qwen3-8B, revision: resolve_and_lock, enable_thinking: false}
+  q3_32b_inst: {id: Qwen/Qwen3-32B, revision: resolve_and_lock, enable_thinking: false}
+  llama31_8b_inst: {id: meta-llama/Llama-3.1-8B-Instruct, revision: resolve_and_lock}
+  llama32_3b_inst: {id: meta-llama/Llama-3.2-3B-Instruct, revision: resolve_and_lock}
+  llama31_70b_inst: {id: meta-llama/Llama-3.1-70B-Instruct, revision: resolve_and_lock, parallelism: layer_shard}
+  gpt: {id: gpt-6.2-sol, backend: cloud, api_key_env: OPENAI_API_KEY}
+segment:
+  profile: q25_7b_inst
+  modes: [S, SM, SC]
+  inherit_verified_reference_config: true
+  reset_per_original_session: true
+  hard_boundaries: locomo
+  total_session_token_cap: null
+  layer_policy: native_abs20
+  key_position: pre_rope_after_native_key_norm_if_present
+  buffer: true
+  mode_overrides:
+    S: {similarity_refinement: false}
+    SM: {similarity_refinement: true, similarity_metric: modularity}
+    SC: {similarity_refinement: true, similarity_metric: conductance}
+  export_token_trace: true
+  export_boundary_trace: true
+  persist_local_keys: false
+memory:
+  summary: gpt
+  extraction: gpt
+  association: evidence
+  original_chunks: true
+  embedding: BAAI/bge-m3
+  ranking: upstream_with_valid_provenance
+qa: {query: gpt, answer: gpt, judge: gpt, judge_effort: low, judge_max_completion_tokens: 128}
+experiments: {primary: [E0, E1-M], secondary: [E1-C, E2, E3, E4, E5, E6]}
+telemetry: {per_step: true, per_request: true, keep_upstream_raw: true, redact_secrets: true}
+models: ./models

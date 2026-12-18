@@ -1,0 +1,106 @@
+schema_version: 1
+repos:
+  lico: ../documents/LiCoMemory-main
+  em: ../documents/EM-LLM-model-main
+dataset:
+  name: LoCoMo
+  root: artifacts/v3.3.1/input/locomo10.json
+  isolate_conversations: true
+output: artifacts/v3.3.3/message_C
+runtime:
+  device_ids: auto
+  parallelism: auto
+  devices_per_replica: auto
+  dtype: bfloat16
+  allow_paid_api: false
+  max_requests: 0
+  max_usd: 0
+  allow_full_run: false
+profiles:
+  llama3_8b_inst:
+    id: meta-llama/Meta-Llama-3-8B-Instruct
+    path: models/meta-llama/Llama-3.1-8B-Instruct
+    revision: resolve_and_lock
+segment:
+  kv_cache: true
+  attention_sink: true
+  kv_offload: false
+  surprisal_threshold_gamma: 3.0
+  min_block_size: 8
+  max_block_size: 512
+  exc_block_size: null
+  graph_precision: C
+  smc:
+    alpha: 0.5
+    epsilon: 1.0e-08
+  search_policy: bidirectional
+  search_radius: 32
+  n_init: 128
+  n_local: 4096
+  first_event_min_tokens: 6
+  tie_break: first
+  profile: llama3_8b_inst
+  modes:
+  - S
+  - SM
+  - SC
+  - SMC
+  - SMC_RATIO
+  inherit_verified_reference_config: true
+  reset_per_original_session: true
+  hard_boundaries: locomo
+  total_session_token_cap: null
+  layer_policy: native_abs20
+  key_position: pre_rope_after_native_key_norm_if_present
+  buffer: true
+  mode_overrides:
+    S:
+      similarity_refinement: false
+    SM:
+      similarity_refinement: true
+      similarity_metric: modularity
+    SMC:
+      similarity_refinement: true
+      similarity_metric: smc
+    SC:
+      similarity_refinement: true
+      similarity_metric: conductance
+    SMC_RATIO:
+      similarity_refinement: true
+      similarity_metric: smc_ratio
+  export_token_trace: true
+  export_boundary_trace: true
+  persist_local_keys: false
+  update_unit: message
+  smc_ratio:
+    epsilon: 1.0e-08
+memory:
+  summary: gpt
+  extraction: gpt
+  association: evidence
+  original_chunks: true
+  embedding: BAAI/bge-m3
+  ranking: upstream_with_valid_provenance
+qa:
+  query: gpt
+  answer: gpt
+  judge: gpt
+  judge_effort: low
+  judge_max_completion_tokens: 128
+experiments:
+  primary:
+  - E0
+  - E1-M
+  secondary:
+  - E1-C
+  - E2
+  - E3
+  - E4
+  - E5
+  - E6
+telemetry:
+  per_step: true
+  per_request: true
+  keep_upstream_raw: true
+  redact_secrets: true
+models: ./models

@@ -1,0 +1,7 @@
+.envs/
+artifacts/
+models/
+data/
+results/
+__pycache__/
+.*cache/

@@ -1,0 +1,161 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 450" width="1040" height="450">
+<title>LoCoMo10 · SM 每千 token 初始惊奇点数</title>
+<rect width="1040" height="450" fill="#fff"/>
+<g font-family="Arial, sans-serif" font-size="14" fill="#203045">
+<text x="35" y="36" font-size="21" font-weight="bold">LoCoMo10 · 每千 token 初始惊奇点数</text>
+<text x="1000" y="34" text-anchor="end">Llama 3 8B Instruct  /  SM  /  γ = 3.0</text>
+<circle cx="52" cy="70" r="5" fill="#b67409"/><text x="63" y="75">local</text>
+<circle cx="234" cy="70" r="5" fill="#755abb"/><text x="245" y="75">full</text>
+<circle cx="416" cy="70" r="5" fill="#ca4034"/><text x="427" y="75">Recall / first_token</text>
+<circle cx="598" cy="70" r="5" fill="#526982"/><text x="609" y="75">reset</text>
+<circle cx="780" cy="70" r="5" fill="#01826b"/><text x="791" y="75">Recall / em_llm</text>
+<text x="57" y="111" font-size="18" font-weight="bold">message</text>
+<rect x="217" y="126" width="280" height="240" fill="#f3f6fa"/>
+<path d="M57 366h440" stroke="#d6e0e9"/><text x="47" y="371" text-anchor="end">0</text>
+<path d="M57 311h440" stroke="#d6e0e9"/><text x="47" y="316" text-anchor="end">5</text>
+<path d="M57 256h440" stroke="#d6e0e9"/><text x="47" y="261" text-anchor="end">10</text>
+<path d="M57 201h440" stroke="#d6e0e9"/><text x="47" y="206" text-anchor="end">15</text>
+<path d="M57 146h440" stroke="#d6e0e9"/><text x="47" y="151" text-anchor="end">20</text>
+<text x="57" y="388" text-anchor="middle">0</text>
+<text x="137" y="388" text-anchor="middle">4096</text>
+<text x="217" y="388" text-anchor="middle">8192</text>
+<text x="297" y="388" text-anchor="middle">12288</text>
+<text x="377" y="388" text-anchor="middle">16384</text>
+<text x="457" y="388" text-anchor="middle">20480</text>
+<path d="M217 126V366" stroke="#798694" stroke-dasharray="4 4"/>
+<polyline fill="none" stroke="#b67409" stroke-width="2.4" points="77,180.69 117,183.38 157,182.85 197,179.09 237,233.33 277,346.89 317,352.87 357,359.44 397,362.93 437,353.61 477,356.33"/>
+<circle cx="77" cy="180.69" r="3" fill="#b67409"><title>local · 0–2047 · 16.85</title></circle>
+<circle cx="117" cy="183.38" r="3" fill="#b67409"><title>local · 2048–4095 · 16.60</title></circle>
+<circle cx="157" cy="182.85" r="3" fill="#b67409"><title>local · 4096–6143 · 16.65</title></circle>
+<circle cx="197" cy="179.09" r="3" fill="#b67409"><title>local · 6144–8191 · 16.99</title></circle>
+<circle cx="237" cy="233.33" r="3" fill="#b67409"><title>local · 8192–10239 · 12.06</title></circle>
+<circle cx="277" cy="346.89" r="3" fill="#b67409"><title>local · 10240–12287 · 1.74</title></circle>
+<circle cx="317" cy="352.87" r="3" fill="#b67409"><title>local · 12288–14335 · 1.19</title></circle>
+<circle cx="357" cy="359.44" r="3" fill="#b67409"><title>local · 14336–16383 · 0.60</title></circle>
+<circle cx="397" cy="362.93" r="3" fill="#b67409"><title>local · 16384–18431 · 0.28</title></circle>
+<circle cx="437" cy="353.61" r="3" fill="#b67409"><title>local · 18432–20479 · 1.13</title></circle>
+<circle cx="477" cy="356.33" r="3" fill="#b67409"><title>local · 20480–22527 · 0.88</title></circle>
+<polyline fill="none" stroke="#755abb" stroke-width="2.4" stroke-dasharray="5 4" points="77,180.69 117,183.38 157,182.31 197,176.40 237,231.72 277,294.08 317,336.76 357,354.86 397,351.43 437,347.43 477,346.67"/>
+<circle cx="77" cy="180.69" r="3" fill="#755abb"><title>full · 0–2047 · 16.85</title></circle>
+<circle cx="117" cy="183.38" r="3" fill="#755abb"><title>full · 2048–4095 · 16.60</title></circle>
+<circle cx="157" cy="182.31" r="3" fill="#755abb"><title>full · 4096–6143 · 16.70</title></circle>
+<circle cx="197" cy="176.40" r="3" fill="#755abb"><title>full · 6144–8191 · 17.24</title></circle>
+<circle cx="237" cy="231.72" r="3" fill="#755abb"><title>full · 8192–10239 · 12.21</title></circle>
+<circle cx="277" cy="294.08" r="3" fill="#755abb"><title>full · 10240–12287 · 6.54</title></circle>
+<circle cx="317" cy="336.76" r="3" fill="#755abb"><title>full · 12288–14335 · 2.66</title></circle>
+<circle cx="357" cy="354.86" r="3" fill="#755abb"><title>full · 14336–16383 · 1.01</title></circle>
+<circle cx="397" cy="351.43" r="3" fill="#755abb"><title>full · 16384–18431 · 1.32</title></circle>
+<circle cx="437" cy="347.43" r="3" fill="#755abb"><title>full · 18432–20479 · 1.69</title></circle>
+<circle cx="477" cy="346.67" r="3" fill="#755abb"><title>full · 20480–22527 · 1.76</title></circle>
+<polyline fill="none" stroke="#ca4034" stroke-width="2.4" points="77,180.69 117,183.38 157,183.92 197,176.40 237,232.26 277,293.52 317,335.56 357,356.17 397,354.49 437,353.61 477,346.67"/>
+<circle cx="77" cy="180.69" r="3" fill="#ca4034"><title>first_token · 0–2047 · 16.85</title></circle>
+<circle cx="117" cy="183.38" r="3" fill="#ca4034"><title>first_token · 2048–4095 · 16.60</title></circle>
+<circle cx="157" cy="183.92" r="3" fill="#ca4034"><title>first_token · 4096–6143 · 16.55</title></circle>
+<circle cx="197" cy="176.40" r="3" fill="#ca4034"><title>first_token · 6144–8191 · 17.24</title></circle>
+<circle cx="237" cy="232.26" r="3" fill="#ca4034"><title>first_token · 8192–10239 · 12.16</title></circle>
+<circle cx="277" cy="293.52" r="3" fill="#ca4034"><title>first_token · 10240–12287 · 6.59</title></circle>
+<circle cx="317" cy="335.56" r="3" fill="#ca4034"><title>first_token · 12288–14335 · 2.77</title></circle>
+<circle cx="357" cy="356.17" r="3" fill="#ca4034"><title>first_token · 14336–16383 · 0.89</title></circle>
+<circle cx="397" cy="354.49" r="3" fill="#ca4034"><title>first_token · 16384–18431 · 1.05</title></circle>
+<circle cx="437" cy="353.61" r="3" fill="#ca4034"><title>first_token · 18432–20479 · 1.13</title></circle>
+<circle cx="477" cy="346.67" r="3" fill="#ca4034"><title>first_token · 20480–22527 · 1.76</title></circle>
+<polyline fill="none" stroke="#526982" stroke-width="2.4" points="77,234.95 117,258.57 157,239.78 197,257.51 237,245.15 277,235.65 317,229.93 357,243.46 397,250.14 437,247.34 477,266.92"/>
+<circle cx="77" cy="234.95" r="3" fill="#526982"><title>reset · 0–2047 · 11.91</title></circle>
+<circle cx="117" cy="258.57" r="3" fill="#526982"><title>reset · 2048–4095 · 9.77</title></circle>
+<circle cx="157" cy="239.78" r="3" fill="#526982"><title>reset · 4096–6143 · 11.47</title></circle>
+<circle cx="197" cy="257.51" r="3" fill="#526982"><title>reset · 6144–8191 · 9.86</title></circle>
+<circle cx="237" cy="245.15" r="3" fill="#526982"><title>reset · 8192–10239 · 10.99</title></circle>
+<circle cx="277" cy="235.65" r="3" fill="#526982"><title>reset · 10240–12287 · 11.85</title></circle>
+<circle cx="317" cy="229.93" r="3" fill="#526982"><title>reset · 12288–14335 · 12.37</title></circle>
+<circle cx="357" cy="243.46" r="3" fill="#526982"><title>reset · 14336–16383 · 11.14</title></circle>
+<circle cx="397" cy="250.14" r="3" fill="#526982"><title>reset · 16384–18431 · 10.53</title></circle>
+<circle cx="437" cy="247.34" r="3" fill="#526982"><title>reset · 18432–20479 · 10.79</title></circle>
+<circle cx="477" cy="266.92" r="3" fill="#526982"><title>reset · 20480–22527 · 9.01</title></circle>
+<polyline fill="none" stroke="#01826b" stroke-width="2.4" points="77,176.93 117,184.46 157,182.85 197,176.93 237,182.31 277,162.61 317,144.59 357,188.42 397,169.57 437,168.92 477,189.59"/>
+<circle cx="77" cy="176.93" r="3" fill="#01826b"><title>em_llm · 0–2047 · 17.19</title></circle>
+<circle cx="117" cy="184.46" r="3" fill="#01826b"><title>em_llm · 2048–4095 · 16.50</title></circle>
+<circle cx="157" cy="182.85" r="3" fill="#01826b"><title>em_llm · 4096–6143 · 16.65</title></circle>
+<circle cx="197" cy="176.93" r="3" fill="#01826b"><title>em_llm · 6144–8191 · 17.19</title></circle>
+<circle cx="237" cy="182.31" r="3" fill="#01826b"><title>em_llm · 8192–10239 · 16.70</title></circle>
+<circle cx="277" cy="162.61" r="3" fill="#01826b"><title>em_llm · 10240–12287 · 18.49</title></circle>
+<circle cx="317" cy="144.59" r="3" fill="#01826b"><title>em_llm · 12288–14335 · 20.13</title></circle>
+<circle cx="357" cy="188.42" r="3" fill="#01826b"><title>em_llm · 14336–16383 · 16.14</title></circle>
+<circle cx="397" cy="169.57" r="3" fill="#01826b"><title>em_llm · 16384–18431 · 17.86</title></circle>
+<circle cx="437" cy="168.92" r="3" fill="#01826b"><title>em_llm · 18432–20479 · 17.92</title></circle>
+<circle cx="477" cy="189.59" r="3" fill="#01826b"><title>em_llm · 20480–22527 · 16.04</title></circle>
+<text x="562" y="111" font-size="18" font-weight="bold">round</text>
+<rect x="722" y="126" width="280" height="240" fill="#f3f6fa"/>
+<path d="M562 366h440" stroke="#d6e0e9"/><text x="552" y="371" text-anchor="end">0</text>
+<path d="M562 311h440" stroke="#d6e0e9"/><text x="552" y="316" text-anchor="end">5</text>
+<path d="M562 256h440" stroke="#d6e0e9"/><text x="552" y="261" text-anchor="end">10</text>
+<path d="M562 201h440" stroke="#d6e0e9"/><text x="552" y="206" text-anchor="end">15</text>
+<path d="M562 146h440" stroke="#d6e0e9"/><text x="552" y="151" text-anchor="end">20</text>
+<text x="562" y="388" text-anchor="middle">0</text>
+<text x="642" y="388" text-anchor="middle">4096</text>
+<text x="722" y="388" text-anchor="middle">8192</text>
+<text x="802" y="388" text-anchor="middle">12288</text>
+<text x="882" y="388" text-anchor="middle">16384</text>
+<text x="962" y="388" text-anchor="middle">20480</text>
+<path d="M722 126V366" stroke="#798694" stroke-dasharray="4 4"/>
+<polyline fill="none" stroke="#b67409" stroke-width="2.4" points="582,182.85 622,184.46 662,186.07 702,179.63 742,231.18 782,346.89 822,354.06 862,360.10 902,364.46 942,355.68 982,353.92"/>
+<circle cx="582" cy="182.85" r="3" fill="#b67409"><title>local · 0–2047 · 16.65</title></circle>
+<circle cx="622" cy="184.46" r="3" fill="#b67409"><title>local · 2048–4095 · 16.50</title></circle>
+<circle cx="662" cy="186.07" r="3" fill="#b67409"><title>local · 4096–6143 · 16.36</title></circle>
+<circle cx="702" cy="179.63" r="3" fill="#b67409"><title>local · 6144–8191 · 16.94</title></circle>
+<circle cx="742" cy="231.18" r="3" fill="#b67409"><title>local · 8192–10239 · 12.26</title></circle>
+<circle cx="782" cy="346.89" r="3" fill="#b67409"><title>local · 10240–12287 · 1.74</title></circle>
+<circle cx="822" cy="354.06" r="3" fill="#b67409"><title>local · 12288–14335 · 1.08</title></circle>
+<circle cx="862" cy="360.10" r="3" fill="#b67409"><title>local · 14336–16383 · 0.54</title></circle>
+<circle cx="902" cy="364.46" r="3" fill="#b67409"><title>local · 16384–18431 · 0.14</title></circle>
+<circle cx="942" cy="355.68" r="3" fill="#b67409"><title>local · 18432–20479 · 0.94</title></circle>
+<circle cx="982" cy="353.92" r="3" fill="#b67409"><title>local · 20480–22527 · 1.10</title></circle>
+<polyline fill="none" stroke="#755abb" stroke-width="2.4" stroke-dasharray="5 4" points="582,182.85 622,184.46 662,183.92 702,178.01 742,230.11 782,292.96 822,339.74 862,355.52 902,351.43 942,346.40 982,346.67"/>
+<circle cx="582" cy="182.85" r="3" fill="#755abb"><title>full · 0–2047 · 16.65</title></circle>
+<circle cx="622" cy="184.46" r="3" fill="#755abb"><title>full · 2048–4095 · 16.50</title></circle>
+<circle cx="662" cy="183.92" r="3" fill="#755abb"><title>full · 4096–6143 · 16.55</title></circle>
+<circle cx="702" cy="178.01" r="3" fill="#755abb"><title>full · 6144–8191 · 17.09</title></circle>
+<circle cx="742" cy="230.11" r="3" fill="#755abb"><title>full · 8192–10239 · 12.35</title></circle>
+<circle cx="782" cy="292.96" r="3" fill="#755abb"><title>full · 10240–12287 · 6.64</title></circle>
+<circle cx="822" cy="339.74" r="3" fill="#755abb"><title>full · 12288–14335 · 2.39</title></circle>
+<circle cx="862" cy="355.52" r="3" fill="#755abb"><title>full · 14336–16383 · 0.95</title></circle>
+<circle cx="902" cy="351.43" r="3" fill="#755abb"><title>full · 16384–18431 · 1.32</title></circle>
+<circle cx="942" cy="346.40" r="3" fill="#755abb"><title>full · 18432–20479 · 1.78</title></circle>
+<circle cx="982" cy="346.67" r="3" fill="#755abb"><title>full · 20480–22527 · 1.76</title></circle>
+<polyline fill="none" stroke="#ca4034" stroke-width="2.4" points="582,182.85 622,184.46 662,184.46 702,179.09 742,233.33 782,293.52 822,336.16 862,356.83 902,354.49 942,354.65 982,346.67"/>
+<circle cx="582" cy="182.85" r="3" fill="#ca4034"><title>first_token · 0–2047 · 16.65</title></circle>
+<circle cx="622" cy="184.46" r="3" fill="#ca4034"><title>first_token · 2048–4095 · 16.50</title></circle>
+<circle cx="662" cy="184.46" r="3" fill="#ca4034"><title>first_token · 4096–6143 · 16.50</title></circle>
+<circle cx="702" cy="179.09" r="3" fill="#ca4034"><title>first_token · 6144–8191 · 16.99</title></circle>
+<circle cx="742" cy="233.33" r="3" fill="#ca4034"><title>first_token · 8192–10239 · 12.06</title></circle>
+<circle cx="782" cy="293.52" r="3" fill="#ca4034"><title>first_token · 10240–12287 · 6.59</title></circle>
+<circle cx="822" cy="336.16" r="3" fill="#ca4034"><title>first_token · 12288–14335 · 2.71</title></circle>
+<circle cx="862" cy="356.83" r="3" fill="#ca4034"><title>first_token · 14336–16383 · 0.83</title></circle>
+<circle cx="902" cy="354.49" r="3" fill="#ca4034"><title>first_token · 16384–18431 · 1.05</title></circle>
+<circle cx="942" cy="354.65" r="3" fill="#ca4034"><title>first_token · 18432–20479 · 1.03</title></circle>
+<circle cx="982" cy="346.67" r="3" fill="#ca4034"><title>first_token · 20480–22527 · 1.76</title></circle>
+<polyline fill="none" stroke="#526982" stroke-width="2.4" points="582,235.48 622,254.28 662,248.38 702,260.73 742,242.47 782,232.84 822,220.38 862,242.80 902,248.61 942,243.22 982,257.25"/>
+<circle cx="582" cy="235.48" r="3" fill="#526982"><title>reset · 0–2047 · 11.87</title></circle>
+<circle cx="622" cy="254.28" r="3" fill="#526982"><title>reset · 2048–4095 · 10.16</title></circle>
+<circle cx="662" cy="248.38" r="3" fill="#526982"><title>reset · 4096–6143 · 10.69</title></circle>
+<circle cx="702" cy="260.73" r="3" fill="#526982"><title>reset · 6144–8191 · 9.57</title></circle>
+<circle cx="742" cy="242.47" r="3" fill="#526982"><title>reset · 8192–10239 · 11.23</title></circle>
+<circle cx="782" cy="232.84" r="3" fill="#526982"><title>reset · 10240–12287 · 12.11</title></circle>
+<circle cx="822" cy="220.38" r="3" fill="#526982"><title>reset · 12288–14335 · 13.24</title></circle>
+<circle cx="862" cy="242.80" r="3" fill="#526982"><title>reset · 14336–16383 · 11.20</title></circle>
+<circle cx="902" cy="248.61" r="3" fill="#526982"><title>reset · 16384–18431 · 10.67</title></circle>
+<circle cx="942" cy="243.22" r="3" fill="#526982"><title>reset · 18432–20479 · 11.16</title></circle>
+<circle cx="982" cy="257.25" r="3" fill="#526982"><title>reset · 20480–22527 · 9.89</title></circle>
+<polyline fill="none" stroke="#01826b" stroke-width="2.4" points="582,182.31 622,183.92 662,182.31 702,180.16 742,186.07 782,164.29 822,161.90 862,191.68 902,171.10 942,172.03 982,204.09"/>
+<circle cx="582" cy="182.31" r="3" fill="#01826b"><title>em_llm · 0–2047 · 16.70</title></circle>
+<circle cx="622" cy="183.92" r="3" fill="#01826b"><title>em_llm · 2048–4095 · 16.55</title></circle>
+<circle cx="662" cy="182.31" r="3" fill="#01826b"><title>em_llm · 4096–6143 · 16.70</title></circle>
+<circle cx="702" cy="180.16" r="3" fill="#01826b"><title>em_llm · 6144–8191 · 16.89</title></circle>
+<circle cx="742" cy="186.07" r="3" fill="#01826b"><title>em_llm · 8192–10239 · 16.36</title></circle>
+<circle cx="782" cy="164.29" r="3" fill="#01826b"><title>em_llm · 10240–12287 · 18.34</title></circle>
+<circle cx="822" cy="161.90" r="3" fill="#01826b"><title>em_llm · 12288–14335 · 18.55</title></circle>
+<circle cx="862" cy="191.68" r="3" fill="#01826b"><title>em_llm · 14336–16383 · 15.85</title></circle>
+<circle cx="902" cy="171.10" r="3" fill="#01826b"><title>em_llm · 16384–18431 · 17.72</title></circle>
+<circle cx="942" cy="172.03" r="3" fill="#01826b"><title>em_llm · 18432–20479 · 17.63</title></circle>
+<circle cx="982" cy="204.09" r="3" fill="#01826b"><title>em_llm · 20480–22527 · 14.72</title></circle>
+<text x="520" y="429" text-anchor="middle">对话累计 token 位置 · 每 2048 个 token 汇总一次，灰色区从 8192 开始，末段仅计实际输入</text>
+</g></svg>

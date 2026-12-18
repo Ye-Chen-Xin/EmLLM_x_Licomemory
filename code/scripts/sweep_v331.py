@@ -1,0 +1,118 @@
+"""Local Llama 3 8B Instruct, matched to the v3.2.2 protocol."""
+
+import json
+import os
+import shutil
+import sys
+from pathlib import Path
+from unittest.mock import patch
+
+import yaml
+
+from lico_events import common as io
+from lico_events import models
+from lico_events.__main__ import main as cli
+from scripts.progress_v322 import GROUPS, MODES as BASE_MODES
+
+ROOT = Path("artifacts/v3.3.1")
+OLD = Path("artifacts/v3.2.2")
+MODES = (*BASE_MODES, "SMC_RATIO")
+PROFILE = "llama3_8b_inst"
+MODEL = "meta-llama/Meta-Llama-3-8B-Instruct"
+LOCAL = "models/meta-llama/Llama-3.1-8B-Instruct"
+
+
+def setup():
+    ROOT.mkdir()
+    (ROOT / "claims").mkdir()
+    shutil.copytree(OLD / "input", ROOT / "input")
+    proof = json.loads((ROOT / "input/verification.json").read_text())
+    io.require(
+        io.filehash(ROOT / "input/locomo10.json") == proof["verified_snapshot"]["sha256"],
+        "input hash",
+    )
+    jobs = []
+    for g in GROUPS:
+        cfg = yaml.safe_load((OLD / g / "server.yaml").read_text())
+        dest = ROOT / g
+        dest.mkdir()
+        cfg["output"] = str(dest)
+        cfg["dataset"]["root"] = str(ROOT / "input/locomo10.json")
+        cfg["profiles"] = {PROFILE: dict(id=MODEL, path=LOCAL, revision="resolve_and_lock")}
+        params = cfg["segment"]
+        io.require(
+            params["surprisal_threshold_gamma"] == 3 and params["modes"] == list(BASE_MODES),
+            "protocol mismatch",
+        )
+        params.update(profile=PROFILE, modes=list(MODES), smc_ratio={"epsilon": 1e-8})
+        params["mode_overrides"]["SMC_RATIO"] = {
+            "similarity_refinement": True,
+            "similarity_metric": "smc_ratio",
+        }
+        (dest / "server.yaml").write_text(yaml.safe_dump(cfg, sort_keys=False))
+        for i in range(10):
+            cid = f"c{i}"
+            src = io.load(OLD / g / cid / "source", "source")
+            io.require(io.sha(src["data"]) == proof["source_hashes"][cid], "unverified source")
+            size = sum(len(s["text"]) for s in src["data"]["sessions"])
+            factor = {"message_C": 4, "round_C": 2.5}.get(g, 1.0)
+            jobs.append((size * factor, g, cid))
+    io.write(ROOT / "jobs.json", sorted(jobs, reverse=True))
+    io.trace = ROOT / "setup.jsonl"
+    p = models.profile(cfg, PROFILE)
+    for name in ("config.json", "README.md", "generation_config.json"):
+        shutil.copy(Path(LOCAL) / name, ROOT / ("model_" + name))
+    io.write(ROOT / "profile.json", p)
+
+
+def run(worker):
+    import torch
+
+    io.require(torch.cuda.device_count() == 1, "single GPU required")
+    torch.backends.cuda.matmul.allow_tf32 = False
+    p = json.loads((ROOT / "profile.json").read_text())
+    runtime = yaml.safe_load((ROOT / "b256_C/server.yaml").read_text())["runtime"]
+    io.trace = ROOT / f"worker_{worker}.jsonl"
+    model = models.local(p, runtime)
+
+    def resident(profile, settings):
+        io.require(profile == p and settings == runtime, "different model request")
+        return model
+
+    with patch.object(models, "profile", return_value=p), patch.object(models, "local", resident):
+        for _, g, cid in json.loads((ROOT / "jobs.json").read_text()):
+            claim = ROOT / "claims" / f"{g}_{cid}"
+            try:
+                with claim.open("x") as f:
+                    f.write(f"{worker} {os.environ['CUDA_VISIBLE_DEVICES']}")
+            except FileExistsError:
+                continue
+            dest = ROOT / g
+            print(io.now(), g, cid, flush=True)
+            src = io.load(OLD / g / cid / "source", "source")
+            sid = io.save(
+                dest / cid / "source", "source", src["data"], src["parents"], src["config"]
+            )
+            io.require(sid == src["id"], "source mismatch")
+            with patch.object(
+                sys,
+                "argv",
+                [
+                    "lico_events",
+                    "segment",
+                    "--config",
+                    str(dest / "server.yaml"),
+                    "--conversation",
+                    cid,
+                    "--offline",
+                ],
+            ):
+                cli()
+    print(io.now(), "done", worker, flush=True)
+
+
+if __name__ == "__main__":
+    if sys.argv[1] == "setup":
+        setup()
+    else:
+        run(sys.argv[1])
