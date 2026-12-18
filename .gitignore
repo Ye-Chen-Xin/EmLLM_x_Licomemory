@@ -8,6 +8,8 @@ datasets
 offload_data
 /data
 /code/data
+/EmLLM_original
+/Licomemory_original
 **/data/*
 # Upstream Python module, containing loader code only.
 !/documents/LiCoMemory-main/data/*.py
