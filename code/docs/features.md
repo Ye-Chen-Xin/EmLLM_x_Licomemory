@@ -154,13 +154,13 @@ Recall 把已归档事件的完整 KV 留在内存中。代表 Key 用于排序�
 在 `code/` 下激活环境并接入 Qwen 和 LoCoMo 后，下面的例子从默认配置生成独立的单对话配置。它选择 **message + SM + Recall/em_llm**，开启前后邻接检索，不依赖历史实验目录。若想单独测试关闭邻接时的差异，可用下方第二段命令运行对照。
 
 ```bash
-mkdir -p artifacts/demo-recall
+mkdir -p artifacts/v-demo-recall
 python - <<'PY'
 from pathlib import Path
 import yaml
 
 cfg = yaml.safe_load(Path("configs/server.yaml").read_text())
-cfg["output"] = "artifacts/demo-recall"
+cfg["output"] = "artifacts/v-demo-recall"
 cfg["segment"].pop("search_radius", None)  # 原生左搜不使用固定半径
 cfg["segment"].update(
     profile="q25_7b_inst", modes=["SM"], update_unit="message",
@@ -175,10 +175,10 @@ cfg["segment"].update(
 )
 Path(cfg["output"], "server.yaml").write_text(yaml.safe_dump(cfg, sort_keys=False))
 PY
-cfg=artifacts/demo-recall/server.yaml
+cfg=artifacts/v-demo-recall/server.yaml
 python -m lico_events prepare --config "$cfg" --conversation c0 --offline
 CUDA_VISIBLE_DEVICES=0 python -m lico_events segment --config "$cfg" --conversation c0 --offline
-python -m scripts.view_segments --version demo-recall --model 7b --mode SM --session D1 --inline
+python -m scripts.view_segments --version v-demo-recall --model 7b --mode SM --session D1 --inline
 ```
 
 
@@ -189,19 +189,21 @@ python - <<'PY'
 from pathlib import Path
 import yaml
 
-cfg = yaml.safe_load(Path("artifacts/demo-recall/server.yaml").read_text())
-cfg["output"] = "artifacts/demo-similarity"
+cfg = yaml.safe_load(Path("artifacts/v-demo-recall/server.yaml").read_text())
+cfg["output"] = "artifacts/v-demo-similarity"
 cfg["segment"]["event_kv"]["use_contiguity_buffer"] = False
 out = Path(cfg["output"])
 out.mkdir(parents=True, exist_ok=True)
 (out / "server.yaml").write_text(yaml.safe_dump(cfg, sort_keys=False))
 PY
-cfg=artifacts/demo-similarity/server.yaml
+cfg=artifacts/v-demo-similarity/server.yaml
 python -m lico_events prepare --config "$cfg" --conversation c0 --offline
 CUDA_VISIBLE_DEVICES=0 python -m lico_events segment --config "$cfg" --conversation c0 --offline
-python -m scripts.view_segments --baseline demo-similarity --version demo-recall \
+python -m scripts.view_segments --baseline v-demo-similarity --version v-demo-recall \
   --model 7b --mode SM --conversation c0 --session D18 --compare
 ```
+
+也可以[启动浏览器查看器](../../README.md#用浏览器查看分割结果)，在“双组对比”中分别选择 `v-demo-similarity` 和 `v-demo-recall`。
 
 D18 是 c0 的后期 Session，历史事件较多。初期历史较短，两个设置可能得到完全相同的结果。`--version` 和 `--baseline` 填写相对于 `artifacts/` 的输出目录名。清单的 `initial`、`refined`、`final_cuts` 使用 token 位置，`bounds` 使用原文字符位置。开启邻接时，`event_kv.updates` 中的 `selected`、`adjacent` 和 `retained` 可用来核查合并后的事件、邻接事件及保留数量。
 

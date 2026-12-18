@@ -29,6 +29,7 @@
 | [上下文策略](code/docs/features.md#上下文策略) | Reset、Local、Full、Recall |
 | [检索策略](code/docs/features.md#历史事件检索) | `first_token`、`em_llm` |
 | [邻接检索](code/docs/features.md#相似度检索与前后邻接检索) | Contiguity Buffer、前后事件、预算分配 |
+| [浏览器查看分割结果](#用浏览器查看分割结果) | 单组查看、双组对比、版本总览、远程访问 |
 | [记忆与问答](code/docs/features.md#分割与问答) | Evidence-level Association、E0、E1-M、E1-C |
 
 [单对话对照示例](code/docs/features.md#单对话对照示例) · [在示例上切换其他功能](code/docs/features.md#在示例上切换其他功能)
@@ -79,6 +80,30 @@ python -m scripts.view_segments --version v3.0.0 --model 7b --mode SM \
 ```
 
 `c0` 对应数组中的第一段对话。试跑依次准备输入、执行 S / SM / SC 分割并回放原始 Session 与 SM 事件。默认输出在 `code/artifacts/v3.0.0/c0/`。这里的 `v3.0.0` 是默认输出目录名，运行后在本地生成。更换参数时使用新的输出目录。
+
+## 用浏览器查看分割结果
+
+完成上面的单段试跑，或将已有结果挂载到 `code/artifacts/`。在 `code/` 目录启动[只读查看器](code/scripts/segment_viewer.py)，无需加载模型或占用 GPU。
+
+```bash
+python3 -m scripts.segment_viewer --root artifacts --port 8765
+```
+
+**本机运行**时，保持终端开启，在浏览器打开 [http://127.0.0.1:8765/](http://127.0.0.1:8765/)。按 `Ctrl+C` 停止服务。
+
+**远程服务器运行**时，先在服务器上启动查看器。服务只监听服务器本机，可在 VS Code 的“端口”面板转发 `8765`，或在自己电脑的终端执行以下命令，将 `user@server` 换成实际 SSH 登录地址。保持连接，再打开上面的本机网址。
+
+```bash
+ssh -N -L 8765:127.0.0.1:8765 user@server
+```
+
+| 页面 | 如何使用 |
+|---|---|
+| 单组查看 | 试跑后选择 `v3.0.0` → 默认 → `q25_7b_inst` → `SM` → `c0` → `D1`，或选“全部”查看整段对话 |
+| 双组对比 | 保持对话和 Session 同步，A 选 S、B 选 SM。叠加视图中蓝色和橙色分别表示 A、B 独有切点，紫色表示共同切点。点击位置轨道可跳转到原文 |
+| 版本总览 | 展开版本查看参数差异，点击 A 或 B 载入对应结果 |
+
+**找不到结果时**，检查 `--root` 是否指向包含 `v*` 版本目录的上级目录。查看器需要同一对话下的 `source/` 和 `segment/<模型>/<方法>/` 都有完整的 `manifest.json` 与 `_SUCCESS`。只有原始 `locomo10.json` 时，请先运行分割。新增结果后刷新页面即可。
 
 ## 分割与上下文实验
 
