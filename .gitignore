@@ -35,6 +35,10 @@ offload_data
 *.sqlite*
 *.db
 *.json
+# Only the selected, self-contained LoCoMo10 viewer snapshot.
+!/code/examples/v3.4.5/post-messages-v6-greedy-w2/locomo10/message/em_llm/c[0-9]/source/manifest.json
+!/code/examples/v3.4.5/post-messages-v6-greedy-w2/locomo10/message/em_llm/c[0-9]/segment/llama3_8b_inst/SM/manifest.json
+/code/examples/**/.lock
 !/code/locks/*.json
 !/documents/EM-LLM-model-main/benchmark/config/*.json
 /code/docs/*.txt

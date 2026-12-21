@@ -9,6 +9,7 @@
 | [code/lico_events](code/lico_events) | 分割、事件回放、记忆构建、检索与评价 |
 | [code/configs](code/configs) | 模型、路径、运行和分割配置 |
 | [code/scripts](code/scripts) | 实验启动、结果校验、统计与切点查看 |
+| [code/examples](code/examples) | [直接在浏览器查看](#查看仓库自带的结果)完整 LoCoMo10 单次评分结果，每侧 2 条消息 |
 | [code/tests](code/tests) | 算法、缓存、模型前向与命令行测试 |
 | [code/locks](code/locks) | 环境依赖和历史缓存兼容性记录 |
 | [documents](documents) | 项目构建指南与运行所需的上游参考源码 |
@@ -122,7 +123,7 @@ CUDA_VISIBLE_DEVICES="" HF_HUB_OFFLINE=1 OMP_NUM_THREADS=1 python -m pytest -q
 
 ### 接入本地资源
 
-仓库不包含模型权重、数据集、Conda 环境或实验输出。默认配置见 [server.yaml](code/configs/server.yaml)。默认使用 Llama 3 8B Instruct，将下方两个源路径换成本机实际位置，仅在目标尚不存在时创建链接。
+只查看[仓库自带的结果](#查看仓库自带的结果)可跳过这一步。重新分割需要自行准备原始 `locomo10.json` 和模型权重。[默认配置](code/configs/server.yaml)使用 Llama 3 8B Instruct，将下方两个源路径换成本机实际位置，仅在目标尚不存在时创建链接。
 
 ```bash
 mkdir -p data models/meta-llama
@@ -146,11 +147,28 @@ python -m scripts.view_segments --compare --session D1
 
 ## 用浏览器查看分割结果
 
+### 查看仓库自带的结果
+
+从仓库根目录运行以下命令。只需 Python 3.10 或更高版本的标准库，无需原始 `locomo10.json`、模型、GPU 或 Conda 环境。
+
+```bash
+cd code
+python3 -m scripts.segment_viewer --root examples --port 8765
+```
+
+打开 [http://127.0.0.1:8765/](http://127.0.0.1:8765/)，选择“单组查看”，勾选“按完整消息回放”。[随仓库保存的结果](code/examples/v3.4.5/post-messages-v6-greedy-w2/locomo10/message/em_llm)使用 Llama 3 8B Instruct、逐消息 SM 分割、EM-LLM 检索和单次 Greedy 评分，每侧最多 2 条消息。共 10 个对话、272 个 Session、1,990 次判断、909 个事件。
+
+**分享仓库时请注意**，`source` 清单含全部对话原文，`segment` 清单含切点、模型分数和判断记录。仓库未附原始问答文件或其他实验组。
+
+### 查看本地实验结果
+
 完成上面的单段试跑，或将已有结果挂载到 `code/artifacts/`。在 `code/` 目录启动[只读查看器](code/scripts/segment_viewer.py)，无需加载模型或占用 GPU。
 
 ```bash
 python3 -m scripts.segment_viewer --root artifacts --port 8765
 ```
+
+### 本机与远程访问
 
 **本机运行**时，保持终端开启，在浏览器打开 [http://127.0.0.1:8765/](http://127.0.0.1:8765/)。按 `Ctrl+C` 停止服务。
 

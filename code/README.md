@@ -1,6 +1,6 @@
 # LiCoMemory × EM-LLM
 
-在本目录执行命令。上游只读使用 ../documents/LiCoMemory-main 和 ../documents/EM-LLM-model-main。实现范围是 v4 的离线分割与 E0/E1-M 实验链路。当前没有引入 LoCoMo、外部权重或付费结果。
+在本目录执行命令。上游只读使用 ../documents/LiCoMemory-main 和 ../documents/EM-LLM-model-main。实现范围是离线分割、消息级后处理与 E0/E1-M 实验链路。[仓库自带的 LoCoMo10 结果](../README.md#查看仓库自带的结果)包含对话原文，直接运行 `python3 -m scripts.segment_viewer --root examples` 即可查看，无需原始数据集和模型。
 
 [功能索引](../README.md#功能索引) · [参数建议](../README.md#参数建议) · [消息级后处理对比报告](docs/message_parameters.md) · [按参数运行](docs/message_postprocess.md#按参数运行)
 
