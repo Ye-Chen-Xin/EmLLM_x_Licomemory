@@ -3,6 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 umask 077
 export PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 TOKENIZERS_PARALLELISM=false CUDA_DEVICE_ORDER=PCI_BUS_ID
+CONFIG=${CONFIG:-configs/q25_fixed.yaml}
 source scripts/common.sh
 logs="$ROOT/q25_logs"
 mkdir -p "$logs"

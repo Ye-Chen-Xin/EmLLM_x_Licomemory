@@ -1,8 +1,8 @@
-# v4 target configuration. Server Codex must implement and validate these keys.
+# LoCoMo message-by-message SM with in-memory event recall.
 schema_version: 1
 repos: {lico: ../documents/LiCoMemory-main, em: ../documents/EM-LLM-model-main}
 dataset: {name: LoCoMo, root: ./data/locomo10.json, isolate_conversations: true}
-output: ./artifacts/v3.0.0
+output: ./artifacts/v-default
 runtime:
   device_ids: auto
   parallelism: auto  # first visible device, or layer_shard
@@ -21,6 +21,7 @@ profiles:
   q3_4b_inst: {id: Qwen/Qwen3-4B, revision: resolve_and_lock, enable_thinking: false}
   q3_8b_inst: {id: Qwen/Qwen3-8B, revision: resolve_and_lock, enable_thinking: false}
   q3_32b_inst: {id: Qwen/Qwen3-32B, revision: resolve_and_lock, enable_thinking: false}
+  llama3_8b_inst: {id: meta-llama/Meta-Llama-3-8B-Instruct, revision: resolve_and_lock}
   llama31_8b_inst: {id: meta-llama/Llama-3.1-8B-Instruct, revision: resolve_and_lock}
   llama32_3b_inst: {id: meta-llama/Llama-3.2-3B-Instruct, revision: resolve_and_lock}
   llama31_70b_inst: {id: meta-llama/Llama-3.1-70B-Instruct, revision: resolve_and_lock, parallelism: layer_shard}
@@ -29,13 +30,31 @@ segment:
   surprisal_threshold_gamma: 3.0
   min_block_size: 8
   max_block_size: 512
-  exc_block_size: 2048
-  search_policy: bidirectional
-  search_radius: 16
+  update_unit: message
+  exc_block_size: null
+  include_role: false
+  search_policy: native
+  tie_break: first
+  event_finalization: em_llm
+  graph_precision: C
+  buffer_max_tokens: 512
+  context_scope: conversation
+  kv_cache: true
+  kv_offload: false
+  attention_sink: true
+  n_init: 128
   n_local: 4096
-  first_event_min_tokens: 16
-  profile: q25_7b_inst
-  modes: [S, SM, SC]
+  allow_rope_extrapolation: false
+  event_kv:
+    enabled: true
+    policy: em_llm
+    repr_topk: 4
+    n_mem: 4096
+    use_contiguity_buffer: true
+    contiguity_buffer_size: 0.3
+  first_event_min_tokens: 0
+  profile: llama3_8b_inst
+  modes: [SM]
   inherit_verified_reference_config: true
   reset_per_original_session: true
   hard_boundaries: locomo
@@ -50,6 +69,9 @@ segment:
   export_token_trace: true
   export_boundary_trace: true
   persist_local_keys: false
+postprocess:
+  method: v6-greedy
+  window_size: 2
 memory:
   summary: gpt
   extraction: gpt

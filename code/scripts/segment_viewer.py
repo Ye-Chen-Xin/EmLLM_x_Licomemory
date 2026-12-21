@@ -9,7 +9,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from lico_events.common import load
-from lico_events.source import replay
+from lico_events.source import message_ranges, replay
 
 UI = Path(__file__).with_name("segment_ui")
 
@@ -126,7 +126,19 @@ def detail(path, stamp):
     manifest = load(path, "segments")
     replay(source, manifest)
     sink = manifest["config"]["segment"].get("n_init", 128)
-    sessions = [summarize(s, r, sink) for s, r in zip(source["data"]["sessions"], manifest["data"])]
+    sessions = []
+    for s, r in zip(source["data"]["sessions"], manifest["data"]):
+        session = summarize(s, r, sink)
+        ranges = message_ranges(s, r["bounds"])
+        turns = s["turns"]
+        session["messages"] = [(*t["span"], t["dia_id"]) for t in turns]
+        session["ranges"] = ranges
+        session["counts"].update(
+            messageEvents=len(ranges),
+            shared=sum(left[1] > right[0] for left, right in zip(ranges, ranges[1:])),
+            eventChars=sum(turns[j-1]["span"][1] - turns[i]["span"][0] for i, j in ranges),
+        )
+        sessions.append(session)
     return dict(params=parameters(manifest["config"]), sessions=sessions)
 
 

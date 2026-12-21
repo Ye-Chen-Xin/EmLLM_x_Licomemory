@@ -614,6 +614,9 @@ def score(s, ids, offsets, blocks, lib, modes, cfg, *, event_kv=None):
 def updates(s, tok, step):
     text = s["text"]
     turns = s["turns"]
+    if not turns and not text:
+        # An empty Session has a hard boundary but no forward pass.
+        return [], [], []
     ends = [t["span"][0] for t in turns[step::step]] + [len(text)]
     ids, offsets, stops = [], [], []
     start = 0

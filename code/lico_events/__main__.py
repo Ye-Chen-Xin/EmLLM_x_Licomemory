@@ -91,6 +91,8 @@ def run(a, cfg, out):
         name: io.filehash(Path("lico_events") / (name + ".py"))
         for name in components[stage] + ["__main__", "common"]
     }
+    if stage != "replay" or not a.whole_messages:
+        files = pinned_code(files, "pre_whole_messages")
     # Preserve legacy fingerprints only for the pinned, unchanged routing behavior.
     if stage != "segment" or not any(
         "use_contiguity_buffer" in options.get("event_kv", {})
@@ -157,7 +159,11 @@ def run(a, cfg, out):
                 require(parents[k] == v, "different " + k)
     if stage == "replay":
         with span("materialize", forward_calls=0):
-            result = replay(inputs["source"], inputs.get("segments"))
+            result = replay(
+                inputs["source"], inputs.get("segments"), whole_messages=a.whole_messages
+            )
+        if a.whole_messages:
+            meta["whole_messages"] = True
         return save(out, "events", result, parents, meta, a.resume)
     from .models import Generator, local, profile
 
@@ -493,6 +499,11 @@ def main():
     ]:
         parser.add_argument("--" + k)
     parser.add_argument("--mode", choices=["original"])
+    parser.add_argument(
+        "--whole-messages",
+        action="store_true",
+        help="replay: include an internally split message in both events",
+    )
     parser.add_argument("--modes", nargs="+", choices=["S", "SM", "SC", "SMC", "SMC_RATIO"])
     parser.add_argument("--alpha", type=float)
     parser.add_argument("--epsilon", type=float)
@@ -500,6 +511,8 @@ def main():
     for k in ["resume", "dry-run", "offline", "allow-paid"]:
         parser.add_argument("--" + k, action="store_true")
     a = parser.parse_args()
+    if a.whole_messages and a.stage != "replay":
+        parser.error("--whole-messages requires replay")
     require(re.fullmatch(r"c\d+", a.conversation), "expected c0, c1, ...")
     cfg = yaml.safe_load(Path(a.config).read_text())
     require(cfg["schema_version"] == 1, "schema")
@@ -523,7 +536,7 @@ def main():
         if a.stage == "audit"
         else root
         if a.stage == "prepare"
-        else root / a.stage
+        else root / ("replay_messages" if a.whole_messages else a.stage)
     )
     if a.stage == "segment" and not a.out:
         out = out / (a.profile or cfg["segment"]["profile"])

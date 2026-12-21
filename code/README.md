@@ -2,6 +2,8 @@
 
 在本目录执行命令。上游只读使用 ../documents/LiCoMemory-main 和 ../documents/EM-LLM-model-main。实现范围是 v4 的离线分割与 E0/E1-M 实验链路。当前没有引入 LoCoMo、外部权重或付费结果。
 
+[功能索引](../README.md#功能索引) · [参数建议](../README.md#参数建议) · [消息级后处理对比报告](docs/message_parameters.md) · [按参数运行](docs/message_postprocess.md#按参数运行)
+
 ## 环境与检查
 
 ```bash
@@ -39,7 +41,7 @@ CUDA_VISIBLE_DEVICES=0 PYTHONDONTWRITEBYTECODE=1 .envs/em-ref/bin/python -m scri
 ```bash
 mkdir -p models/{Qwen,BAAI,meta-llama}
 ln -s /实际路径/locomo10.json data/locomo10.json
-ln -s /实际路径/Qwen2.5-7B-Instruct models/Qwen/Qwen2.5-7B-Instruct
+ln -s /实际路径/Meta-Llama-3-8B-Instruct models/meta-llama/Meta-Llama-3-8B-Instruct
 ln -s /实际路径/bge-m3 models/BAAI/bge-m3
 ```
 
@@ -48,15 +50,17 @@ ln -s /实际路径/bge-m3 models/BAAI/bge-m3
 ## 首轮运行
 
 ```bash
-CUDA_VISIBLE_DEVICES=0 CID=c0 PROFILE=q25_7b_inst bash scripts/pilot.sh
-CID=c0 PROFILE=q25_7b_inst bash scripts/replay_only.sh
+CUDA_VISIBLE_DEVICES=0 CID=c0 bash scripts/pilot.sh
+CID=c0 bash scripts/replay_only.sh
+CUDA_VISIBLE_DEVICES=0 python -m scripts.postprocess_messages
+python -m scripts.view_segments --compare --session D1
 # 需要另一个分割器时，先接入对应目录
 CUDA_VISIBLE_DEVICES=0 PROFILE=llama31_8b_inst bash scripts/pilot.sh
 # 多副本示例，每卡一个独立进程，共两组对话
 GPUS=0,1 COUNT=2 bash scripts/segment_all.sh
 ```
 
-c0 为数组下标 0。pilot 依次准备 source、questions、gold，分割 S、SM、SC 并重放 E0 和 E1-M。每个阶段接受 --config、--conversation、--out、--resume、--dry-run。脚本用 CONFIG、CID、PROFILE 选择输入。dry-run 只打印调用路径。以下可单独选择已保存的 SC 或 S。
+c0 为数组下标 0。pilot 依次准备 source、questions、gold，按配置的 `segment.modes` 分割（默认 SM）并重放 E0 和 E1-M。单独运行 `scripts.postprocess_messages` 按 `postprocess` 设置做单次 Greedy 评分，默认每侧 2 条。更换 YAML 时，给后处理传入同一个 `--config`。每个阶段接受 --config、--conversation、--out、--resume、--dry-run。脚本用 CONFIG、CID、PROFILE 选择输入。dry-run 只打印调用路径。以下为已有 Qwen 固定块 SC 结果的回放示例。
 
 ```bash
 R=artifacts/v3.0.0/c0
@@ -74,7 +78,7 @@ bash scripts/run_pair.sh --dry-run
 # 只使用本地路由或完整响应缓存时
 bash scripts/run_pair.sh --offline
 bash scripts/report.sh
-python -m lico_events demo --offline --runs artifacts/v3.0.0/c0/E0 artifacts/v3.0.0/c0/q25_7b_inst/E1-M --out artifacts/v3.0.0/c0/demo
+python -m lico_events demo --offline --runs artifacts/v-default/c0/E0 artifacts/v-default/c0/llama3_8b_inst/E1-M --out artifacts/v-default/c0/demo
 ```
 
 云端会发送相关原文或评价内容。获授权后才可填写已核实的 GPT profile id、verified=true、usd_per_million=[输入价,输出价]、runtime.allow_paid_api=true、正数 max_requests 和 max_usd，使用环境变量 OPENAI_API_KEY，再显式执行 bash scripts/run_pair.sh --allow-paid。每次尝试都在 output/billing 下预留请求数及估算费用，按提示字节数加 256 与最大生成长度估算，无法保证服务商账单。未实现付费全量自动调度。Judge 使用原 rubric、low、128，严格 yes/no，异常或截断重试一次后中止；修复后用 --resume。无参考答案的题保留并标 no_reference，不计入准确率。Recall 按最终 Prompt 所含完整 Chunk 的 dia_id 计算，缺少 evidence 时为空。F1 为大小写归一的词重叠。metrics.json 及 index.html 展示逐组、逐类别和逐题结果。
@@ -88,7 +92,7 @@ python -m lico_events demo --offline --runs artifacts/v3.0.0/c0/E0 artifacts/v3.
 
 ## 分割实验 v3.0.0
 
-默认输出到 artifacts/v3.0.0。旧结果位于 artifacts/v1.0.0 和 artifacts/v2.0.0，各版本直接存放 c0 至 c9 和 q25_logs。已完成的 v1.0.0 和 v2.0.0 根目录包含 version.json、原始配置 original_config.yaml 和更新路径后的 server.yaml。查看实际模型请使用 manifest.json 中 config.profiles.segment.id。旧缓存保留原代码哈希，读取请使用 replay，避免原地续写。
+历史 Qwen 固定块队列使用 `configs/q25_fixed.yaml`，输出到 `artifacts/v3.0.0`。当前主配置输出到 `artifacts/v-default`。旧结果位于 artifacts/v1.0.0 和 artifacts/v2.0.0，各版本直接存放 c0 至 c9 和 q25_logs。已完成的 v1.0.0 和 v2.0.0 根目录包含 version.json、原始配置 original_config.yaml 和更新路径后的 server.yaml。查看实际模型请使用 manifest.json 中 config.profiles.segment.id。旧缓存保留原代码哈希，读取请使用 replay，避免原地续写。
 
 gamma=3.0，min_block_size=8，max_block_size=512，first_event_min_tokens=16。每个原始 Session 的前 16 个 token 参与 NLL 统计，禁止在 t<16 处切分。双向搜索会在候选范围内应用首段保护。t 为右侧第一个 token，字符切点取它的起始 offset。执行块接缝不重复保护。设置 first_event_min_tokens=0 可关闭。该规则没有增加词内切点过滤。
 
@@ -96,7 +100,7 @@ gamma=3.0，min_block_size=8，max_block_size=512，first_event_min_tokens=16。
 
 v3.0.0 的 exc_block_size 为 2048，n_local 为 4096。S 直接保留初始点，SM 和 SC 分别用上游 Modularity 和 Conductance 评分。search_policy 为 bidirectional，search_radius 为 16，包含原点。子图沿用上游公式，按前一个修正点与当前原始候选的间距向两端各扩半个间距，截在母图内。候选受子图边缘、执行块边缘、首段保护、前一修正点和下一保留候选的最小间距约束。并列时优先位移小的位置，再取靠左的位置。debug.search 中的位置相对执行块起点，first 包含、last 不包含。search_policy 设为 native 可使用原单向搜索。修改实验配置后使用新的输出目录。
 
-查看示例用 python -m scripts.view_segments --version v3.0.0 --session D1 --inline，也可以用 --compare --baseline v2.0.0 比较。v2.1.0 保留参数快照，未进行全量分割。
+查看示例用 python -m scripts.view_segments --version v3.0.0 --model 7b --session D1 --inline，也可以用 --compare --baseline v2.0.0 比较。v2.1.0 保留参数快照，未进行全量分割。
 
 ## SMC 联合边界优化
 
@@ -135,3 +139,25 @@ v3.0.0 的 exc_block_size 为 2048，n_local 为 4096。S 直接保留初始点�
   实验组、模型和方法汇总已完成的对话，覆盖分母为当前目录中全部不同的对话 ID 数。
   两组对话 ID 集合不同时仅展示各自结果。占比按总命中次数除以总切点数计算。
   切换为按次数后，带箭头指标的判优和差值按次数计算。括号内的辅助值不参与判优。
+
+### 按完整消息回放
+
+在原文切点区勾选「按完整消息回放」（默认关闭）。按 Session 内原始 turn 的字符区间读取，
+保留说话人和消息全文。A、B、C 三条消息中，B 内有一个或多个切点均得到 AB 和 BC。
+切点位于 A、B 之间（包括换行符两侧）时得到 A 和 BC。没有切点则只得到 ABC。
+共享消息用黄色标注，两个事件都包含它。回放不跨 Session，也不更改原始分割文件或模型 KV。
+
+开启后，事件数和平均事件字符数按回放结果统计，共享文本分别计入所属事件。
+原始切点、切点质量、原文字符数、Token 和 PPL 维持原口径。偏移筛选只影响原文标记。
+该开关作用于当前查看的两组和全部统计范围。
+
+需要将回放结果交给后续流程时，使用独立输出目录。例如在 code 目录运行
+
+```bash
+python3 -m lico_events replay --whole-messages \
+  --source artifacts/v3.3.1/message_C/c0/source \
+  --segments artifacts/v3.3.1/message_C/c0/segment/llama3_8b_inst/SMC_RATIO \
+  --out results/message_replay/v3.3.1/message_C/c0/SMC_RATIO
+```
+
+也可调用 `replay(source, segments, whole_messages=True)`。省略该参数保留原始字符切分。

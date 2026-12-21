@@ -128,11 +128,13 @@ function stats(sessions){
   const c={};
   for(const s of sessions) for(const [k,v] of Object.entries(s.counts)) c[k]=(c[k]||0)+v;
   return [
-    ["切点数",c.cuts],["事件数",c.events],["初始候选",c.initial],
+    ["切点数",c.cuts],
+    ...(wholeMessages?[["回放事件数",c.messageEvents],["共享消息数",c.shared],["原始事件数",c.events]]:[["事件数",c.events]]),
+    ["初始候选",c.initial],
     ["句末 / 换行对齐",c.aligned,1],["轮次起点",c.turn,1],
     ["词内切分",c.inside,-1],["标点前切分",c.punct,-1],
     ["说话人冒号前",c.colon,-1],["词内撇号前",c.apostrophe,-1],
-    ["每事件字符",c.chars/c.events,0,2],["字符数",c.chars],["Tokens",c.tokens],
+    ["每事件字符",wholeMessages?c.eventChars/c.messageEvents:c.chars/c.events,0,2],["字符数",c.chars],["Tokens",c.tokens],
     ["PPL",c.valid?Math.exp(c.nll/c.valid):NaN,0,4],
     ...(sides.slice(0,page==="compare"?2:1).some(s=>s.version==="context_pilot")?[
       ["召回更新",c.recall],["排序召回",c.ranked],["RoPE 外推 Session",c.extrapolated]
@@ -247,7 +249,7 @@ function transcript(s,tag,index,other,merged,linked){
     track(s.cuts,tag)+(merged?track(other.cuts,"b"):"")+text+esc(chars.slice(last).join(""));
 }
 
-let direction="all";
+let direction="all", wholeMessages=false;
 const directions={all:"全部",left:"← 左偏移",right:"右偏移 →",zero:"未偏移",missing:"无偏移记录"};
 function matches(session,p){
   if(direction==="all") return true;
@@ -284,6 +286,29 @@ function linkPanes(container){
   });
 }
 
+function messagePreview(groups){
+  function preview(s){
+    const chars=Array.from(s.text);
+    const messages=s.messages.map(([a,z,id],i)=>({
+      text:esc(chars.slice(a,z).join("")),id:esc(id??("M"+(i+1)))
+    }));
+    const events=s.ranges.map(([start,end],i)=>{
+      const lines=messages.slice(start,end).map((m,j)=>{
+        const index=start+j;
+        const shared=(i>0 && index<s.ranges[i-1][1]) ||
+          (i+1<s.ranges.length && index>=s.ranges[i+1][0]);
+        return `<div class="message${shared?" shared":""}"><small>${m.id}${shared?" · 共享":""}</small><span>${m.text}</span></div>`;
+      }).join("");
+      return `<div class="event"><strong>事件 ${i+1}</strong> · ${end-start} 条消息${lines}</div>`;
+    }).join("");
+    return `<h3>${esc(s.sid)} · ${s.ranges.length} 个事件 · ${s.counts.shared} 条共享消息</h3>${events}`;
+  }
+  return `<div class="pad"><small>消息内多个切点合并为一次分割，<mark>共享消息</mark>完整显示在相邻事件中。消息间的切点不产生重叠。下方保留原始切点。</small></div>
+    <div class="preview${groups.length===2?" split":""}">${groups.map((group,i)=>
+      `<div><div class="pad">${badge(i?"b":"a")} ${esc(sides[i].version)} · ${esc(sides[i].mode)} · ${esc(sides[i].cid)}</div>
+       <div class="scroll">${group.map(preview).join("")}</div></div>`).join("")}</div>`;
+}
+
 function display(data){
   const selected=data.map((d,i)=>d.sessions.filter(s=>sides[i].sid==="*"||s.sid===sides[i].sid));
   const visible=selected.map(group=>group.map(s=>({...s,cuts:s.cuts.filter(p=>matches(s,p))})));
@@ -303,8 +328,10 @@ function display(data){
   }else if(b) legend+="　"+badge("b")+" "+count(b)+"　原文或范围不同，分别显示";
   const panes=(merged?[a]:visible).map((group,i)=>
     '<div class="scroll text">'+group.map((s,j)=>transcript(s,i?"b":"a",j,aligned?visible[1-i][j]:null,merged,linked)).join("")+"</div>").join("");
-  const viewer=card(linked?"原文切点 · 滚动与指针同步":"原文切点",aligned?`<button id="layout">${split?"叠加显示":"并排显示"}</button>`:"",
-    `<div class="pad">
+  const viewer=card(wholeMessages?"事件回放":linked?"原文切点 · 滚动与指针同步":"原文切点",
+    `<div class="row"><label><input type="checkbox" id="wholeMessages" ${wholeMessages?"checked":""}> 按完整消息回放</label>
+    ${aligned?`<button id="layout">${split?"叠加显示":"并排显示"}原文</button>`:""}</div>`,
+    `${wholeMessages?messagePreview(selected):""}<div class="pad">
       <div class="offsets" role="group" aria-label="按偏移方向筛选">${Object.entries(directions).map(([key,name])=>
         `<button value="${key}" aria-pressed="${direction===key}">${name}</button>`).join("")}</div>
       <div class="row"><span>${legend}</span><small>${visible.some(count)?"点击轨道定位，悬停查看偏移量":"当前范围无匹配切点"}</small></div>
@@ -316,7 +343,8 @@ function display(data){
     <select id="basis" aria-label="判优依据"><option value="rate">按占比</option><option value="count">按次数</option></select>
     </div>`,'<div id="metrics" style="overflow:auto"></div>');
   $("content").innerHTML='<div class="grid">'+viewer+summary+"</div><div id='params'>"+params(data)+"</div>";
-  if(linked) linkPanes(document.querySelector(".split"));
+  $("wholeMessages").onchange=e=>{wholeMessages=e.target.checked;display(data);};
+  if(linked) linkPanes(document.querySelector(".split:not(.preview)"));
   function updateStats(){
     renderStats(data,selected);
   }

@@ -17,8 +17,8 @@ MODELS = {
 
 def main():
     parser = argparse.ArgumentParser(description="查看 LoCoMo 分割文本和切点")
-    parser.add_argument("--version", default="v3.0.0")
-    parser.add_argument("--model", type=str.lower, choices=MODELS, default="7b")
+    parser.add_argument("--version")
+    parser.add_argument("--model", type=str.lower, choices=MODELS, default="llama3-8b")
     parser.add_argument(
         "--mode", type=str.upper, choices=["S", "SM", "SC", "SMC", "SMC_RATIO"], default="SM"
     )
@@ -31,7 +31,7 @@ def main():
     parser.add_argument("--limit", type=int, default=30, help="0 表示全部")
     parser.add_argument("--inline", action="store_true", help="在原文中插入切点标记")
     parser.add_argument("--compare", action="store_true", help="按同一字符坐标显示两个版本的边界")
-    parser.add_argument("--baseline", default="v2.0.0", help="对比时的基准版本")
+    parser.add_argument("--baseline", default="v-default", help="对比时的基准版本")
     parser.add_argument(
         "--baseline-mode",
         type=str.upper,
@@ -39,6 +39,8 @@ def main():
         help="对照组分割方法，默认与 --mode 相同",
     )
     args = parser.parse_args()
+    if args.version is None:
+        args.version = "v-default/post-messages-v6-greedy-w2" if args.compare else "v-default"
     if min(args.start, args.limit) < 0:
         parser.error("start 和 limit 必须非负")
     versions = [args.baseline, args.version] if args.compare else [args.version]

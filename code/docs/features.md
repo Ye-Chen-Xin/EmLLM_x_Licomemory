@@ -9,7 +9,7 @@
 | 入口 | 每次输入 | 边界方法 | 上下文与检索 |
 |---|---|---|---|
 | 官方 [llama3.yaml](../../documents/EM-LLM-model-main/config/llama3.yaml) / [llama31.yaml](../../documents/EM-LLM-model-main/config/llama31.yaml) | 连续序列，每块 512 token | S，γ=1，事件长度参数 8 / 128 | 局部 4096、开头 128、历史检索 4096，邻接关闭 |
-| 本项目 [pilot.sh](../scripts/pilot.sh) + [server.yaml](../configs/server.yaml) | 每块 2048 token，含说话人 | 跑 S、SM、SC，γ=3，双向精修半径 16，首段保护 16 | 每个 Session 重置，重算局部窗口，未开 KV 缓存和事件检索 |
+| 本项目 [pilot.sh](../scripts/pilot.sh) + [server.yaml](../configs/server.yaml) | 逐消息，不含说话人前缀 | SM，γ=3，原生左搜，事件长度参数 8 / 512，无额外首段保护 | 跨 Session 保留对话上下文，Recall/em_llm，局部 4096、开头 128、历史检索 4096，邻接预算 30% |
 
 上游 [run.sh](../../documents/EM-LLM-model-main/scripts/run.sh) 缺省选 [Mistral](../../documents/EM-LLM-model-main/config/mistral.yaml)，其 `n_mem` 为 2048。表中 4096 对应 Llama 配置。上游 YAML 虽写了 `similarity_metric: modularity`，但要先打开 `similarity_refinement` 才会走 SM。打开后改为 `conductance` 则走 SC。上游实验表的 [SM+C](../../documents/EM-LLM-model-main/benchmark/further_results.md) 中，`+C` 指邻接缓冲区，本项目 `SC` 和 `SMC` 中的 C 指 Conductance。
 
@@ -50,7 +50,7 @@ LoCoMo 每个原始 Session 都有硬边界。例如 D1 结束时即使最后只
 | `first_event_min_tokens` | 每个 Session 开头的保护长度。设为 6 时排除位置 0–5 的初始候选，0 关闭保护 |
 | `min_block_size` | 精修时约束候选距离。开启原生短段累积后，还会跳过距上一个有效边界过近的切点 |
 | `max_block_size` | 输出事件的长度上限。即使没有惊奇点也会按上限补切 |
-| `event_finalization: em_llm` | 开启短段累积，需要 `search_policy: native`、`tie_break: first` 和首段保护 0。默认试跑省略此项 |
+| `event_finalization: em_llm` | 默认开启短段累积，需要 `search_policy: native`、`tie_break: first` 和首段保护 0 |
 
 例如最小长度 8、最大长度 512 时，原生累积会跳过仅相隔 5 个 token 的切点，继续等待后续切点。Session 末尾仍允许短尾。这里的 512 控制事件长度，和一次前向输入多少 token 分开设置。
 
@@ -135,6 +135,57 @@ Recall 把已归档事件的完整 KV 留在内存中。代表 Key 用于排序�
 
 例如 E4 是 D1 的最后一段，E5 是 D2 的第一段。命中 E4 时可以向前补 E3，但不会跨 Session 补 E5。E5 仍可单独被相似度检索命中。上游按动态容量分配，本项目对两部分分别使用硬上限。精修 Buffer 存放用于构图的 Key，邻接 Buffer 保存参与前向的历史事件索引。
 
+## 完整消息事件后处理
+
+原始切点落在消息 B 内时，按完整消息回放会得到 **AB 和 BC**。A 是前文，C 是后文，各自可以包含多条消息。B 只有一条，先作为共享候选。后处理用同一个本地分割模型决定它最终归哪边。
+
+### 判断流程
+
+| 流程 | 如何处理 AB 和 BC |
+|---|---|
+| 一阶判断（默认） | 直接询问 A、B、C 的关系，用选择或打分确定 B 的归属。也可用基础二分类分别判断 AB 和 BC 是否连贯 |
+| 二阶判断 | 先问 B 是否既收束 A，又引出 C 接续的新话题。若是，保留 AB 和 BC 共享 B，并保护两侧连接。若否，再分别判断尚未受保护的 AB、BC 是否连贯 |
+
+判断阶数描述问题之间的依赖关系。例如，一阶打分可以从同一分布采样三次。二阶判断若在第一步确认共享，就跳过第二步。
+
+### Prompt 类型
+
+以下对照假设 B 内有切点且两侧均有上下文。`｜` 表示事件分开。
+
+| 最终分组 | [打分式](message_postprocess.md#打分式-prompt) | [选择式](message_postprocess.md#选择式-prompt) | [是非式](message_postprocess.md#是非式-prompt) |
+|---|---|---|---|
+| ABC 合并 | 10 分 | 选项 1 | AB、BC 均为 yes |
+| AB 和 BC 共享 B | 5 分，连续性模糊 | 选项 2，B 内有话题转折 | 二阶第一步确认转折 |
+| AB｜C，B 归前 | 0 分，归 A | 选项 3 | AB 为 yes，BC 为 no |
+| A｜BC，B 归后 | 0 分，归 C | 选项 4 | AB 为 no，BC 为 yes |
+| A｜B｜C，B 独立 | 无此选项 | 仅五选提供选项 5 | AB、BC 均为 no |
+
+四选与五选只有在 B 内已有切点时才提供共享选项。打分式允许两侧都有上下文的单消息事件通过 5 分成为共享消息。
+
+### 决策与采样
+
+| 方式 | 适用 Prompt | 如何决定结果 |
+|---|---|---|
+| 单次 Greedy（默认） | 打分式、选择式、是非式 | 取合法答案中模型原始分数（logit）最高的一项，不使用温度或随机采样。打分时只有选中 0 分才比较 A 与 C |
+| 正倒序投票 | 部分四选提示词 | 只调换选项含义的排列，保持消息顺序。两次判断映射回原含义后投票。分歧时比较两轮累计分数，仍相同取原编号较小者 |
+| 三次随机采样 | 打分式 | 从同一分布独立抽取三次，求均值后取最近的 0、5、10 分。可选零分配对加分 |
+
+启用[零分配对](message_postprocess.md#零分配对)时，每对 0A 与 0C 先给总分加 5，保留原始归属票。例如 0A、0A、0C 的均值为 5/3，最近档为 0，按两票归前得到 AB｜C。
+
+### 候选与窗口
+
+同一条消息内的多个切点只生成一个共享候选。后处理还会判断单消息事件能否接入邻居。两个多消息事件之间已有的非重叠切点固定保留。Session 之间始终断开。
+
+`--window-size N` 控制输入模型的上下文。A 取末尾 N 条，C 取开头 N 条，B 完整保留。设为 0 时使用原候选全长。假设原事件为 1–4 和 4–8，中心是第 4 条。默认 N=2 时模型看到 2、3 / 4 / 5、6。若判断合并，输出仍是第 1–8 条。这个参数独立于分割时的 token 窗口 `n_local`。
+
+### 单侧判断与相邻冲突
+
+只有一侧可用时，分组方法在连接与分离中二选一，评分方法改问是否延续同一话题，回答 yes 或 no。单侧消息不能共享。对分组和评分方法，若 B、C 都是候选且对 B 与 C 之间的间隙意见不同，保留连接。仅当相关判断一致要求分离时才切开该间隙。
+
+### 独立输出与复核
+
+用 [后处理命令](message_postprocess.md#按参数运行) 的 `--preview` 查看输入，正式运行时用 `--name` 指定独立实验组。原始清单保持不变。可在[浏览器](../../README.md#用浏览器查看分割结果)对照原始组与后处理组。每个 Session 的 `message_postprocess` 中，`decisions` 保存判断，`conflict_gaps` 记录冲突，`shared_turns` 标记共享消息，`event_ranges` 记录最终事件。清单下标从 0 开始，区间不含右端。
+
 ## 分割与问答
 
 **分割时**，Recall 以当前消息或执行块为输入，把历史事件 KV 引入注意力。无需用户提问就能发生。官方 [EM-LLM 前向](../../documents/EM-LLM-model-main/em_llm/attention/em_llm.py) 在读取上下文和生成答案时都可以调用这套检索。
@@ -151,7 +202,7 @@ Recall 把已归档事件的完整 KV 留在内存中。代表 Key 用于排序�
 
 ## 单对话对照示例
 
-在 `code/` 下激活环境并接入 Qwen 和 LoCoMo 后，下面的例子从默认配置生成独立的单对话配置。它选择 **message + SM + Recall/em_llm**，开启前后邻接检索，不依赖历史实验目录。若想单独测试关闭邻接时的差异，可用下方第二段命令运行对照。
+在 `code/` 下激活环境并接入 Llama 3 8B Instruct 和 LoCoMo 后，下面的例子从默认配置生成独立的单对话配置。它选择 **message + SM + Recall/em_llm**，开启前后邻接检索，不依赖历史实验目录。若想单独测试关闭邻接时的差异，可用下方第二段命令运行对照。
 
 ```bash
 mkdir -p artifacts/v-demo-recall
@@ -161,24 +212,12 @@ import yaml
 
 cfg = yaml.safe_load(Path("configs/server.yaml").read_text())
 cfg["output"] = "artifacts/v-demo-recall"
-cfg["segment"].pop("search_radius", None)  # 原生左搜不使用固定半径
-cfg["segment"].update(
-    profile="q25_7b_inst", modes=["SM"], update_unit="message",
-    exc_block_size=None, include_role=False, context_scope="conversation",
-    kv_cache=True, kv_offload=False, attention_sink=True, n_init=128, n_local=4096,
-    allow_rope_extrapolation=False,
-    surprisal_threshold_gamma=3.0, min_block_size=8, max_block_size=512,
-    search_policy="native", tie_break="first", first_event_min_tokens=0,
-    event_finalization="em_llm", buffer_max_tokens=512, graph_precision="C",
-    event_kv=dict(enabled=True, policy="em_llm", repr_topk=4, n_mem=4096,
-                  use_contiguity_buffer=True, contiguity_buffer_size=0.3),
-)
 Path(cfg["output"], "server.yaml").write_text(yaml.safe_dump(cfg, sort_keys=False))
 PY
 cfg=artifacts/v-demo-recall/server.yaml
 python -m lico_events prepare --config "$cfg" --conversation c0 --offline
 CUDA_VISIBLE_DEVICES=0 python -m lico_events segment --config "$cfg" --conversation c0 --offline
-python -m scripts.view_segments --version v-demo-recall --model 7b --mode SM --session D1 --inline
+python -m scripts.view_segments --version v-demo-recall --model llama3-8b --mode SM --session D1 --inline
 ```
 
 
@@ -200,7 +239,7 @@ cfg=artifacts/v-demo-similarity/server.yaml
 python -m lico_events prepare --config "$cfg" --conversation c0 --offline
 CUDA_VISIBLE_DEVICES=0 python -m lico_events segment --config "$cfg" --conversation c0 --offline
 python -m scripts.view_segments --baseline v-demo-similarity --version v-demo-recall \
-  --model 7b --mode SM --conversation c0 --session D18 --compare
+  --model llama3-8b --mode SM --conversation c0 --session D18 --compare
 ```
 
 也可以[启动浏览器查看器](../../README.md#用浏览器查看分割结果)，在“双组对比”中分别选择 `v-demo-similarity` 和 `v-demo-recall`。
@@ -209,7 +248,7 @@ D18 是 c0 的后期 Session，历史事件较多。初期历史较短，两个�
 
 ### 在示例上切换其他功能
 
-从第一段 Python 示例的 `cfg["segment"].update(...)` 之后开始改，每次选择一个对照，并为新实验设置独立的 `output`。命令中的配置路径和 `--version` 也要同步修改。
+在第一段 Python 示例写入配置文件之前修改 `cfg["segment"]`，每次选择一个对照，并为新实验设置独立的 `output`。命令中的配置路径和 `--version` 也要同步修改。
 
 | 目标 | 修改方式 |
 |---|---|

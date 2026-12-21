@@ -159,11 +159,13 @@ def test_tie_and_exact_endpoint():
 def test_resume_pinned_cache(tmp_path):
     from pathlib import Path
 
-    from lico_events.__main__ import resume_code
+    from lico_events.__main__ import pinned_code, resume_code
     from lico_events.common import filehash, save, sha
 
     mapping = json.loads(Path("locks/pre_smc.json").read_text())
     files = {key: filehash(Path("lico_events") / (key + ".py")) for key in mapping}
+    # Match the segment entry point before checking compatibility with pre-SMC runs.
+    files = pinned_code(files, "pre_whole_messages")
     old = sha({k: mapping[k][v] for k, v in files.items()})
     save(tmp_path / "SM", "segments", [], {}, {"code": old})
     assert resume_code("segment", tmp_path, files, sha(files)) == old

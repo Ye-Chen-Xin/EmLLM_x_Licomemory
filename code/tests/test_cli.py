@@ -1,10 +1,18 @@
 import subprocess, sys, json, os
 from pathlib import Path
+import pytest
 import yaml
 from lico_events.common import load
 
 
-def test_cli(tmp_path):
+@pytest.mark.parametrize(
+    "config_file,profile,modes,token_count",
+    [
+        ("server.yaml", "llama3_8b_inst", ["SM"], 150),
+        ("q25_fixed.yaml", "q25_7b_inst", ["S", "SM", "SC"], 152),
+    ],
+)
+def test_cli(tmp_path, config_file, profile, modes, token_count):
     from transformers import LlamaConfig, LlamaForCausalLM, PreTrainedTokenizerFast
     from tokenizers import Tokenizer, models, pre_tokenizers
 
@@ -27,10 +35,13 @@ def test_cli(tmp_path):
             vocab_size=8,
         )
     ).save_pretrained(local)
-    config = yaml.safe_load(Path("configs/server.yaml").read_text())
+    config = yaml.safe_load((Path("configs") / config_file).read_text())
+    assert config["segment"]["profile"] == profile and config["segment"]["modes"] == modes
     config["runtime"]["dtype"] = "float32"
-    config["profiles"]["q25_7b_inst"] = dict(id="fixture/Instruct", path=str(local))
-    config["segment"].update(layer_policy="relative_20_of_32", exc_block_size=32, n_local=64)
+    config["profiles"][profile] = dict(id="fixture/Instruct", path=str(local))
+    config["segment"]["layer_policy"] = "relative_20_of_32"
+    if config_file == "q25_fixed.yaml":
+        config["segment"].update(exc_block_size=32, n_local=64)
     config["dataset"]["root"] = str(tmp_path / "input.json")
     config["output"] = str(tmp_path / "out")
     path = tmp_path / "cfg.yaml"
@@ -48,13 +59,20 @@ def test_cli(tmp_path):
         )
     )
     env = dict(os.environ, CONFIG=str(path), CUDA_VISIBLE_DEVICES="", OMP_NUM_THREADS="1")
+    env.pop("PROFILE", None)
     subprocess.run(["bash", "scripts/pilot.sh"], env=env, check=True)
     local.rename(tmp_path / "removed")
     subprocess.run(["bash", "scripts/replay_only.sh"], env=env, check=True)
     root = tmp_path / "out/c0"
-    for mode in ("S", "SM", "SC"):
-        p = root / "segment/q25_7b_inst" / mode
-        assert len(load(p)["data"][0]["tokens"]) == 152
+    assert {p.parent.name for p in (root / "segment" / profile).glob("*/_SUCCESS")} == set(modes)
+    for mode in modes:
+        p = root / "segment" / profile / mode
+        first, empty = load(p)["data"]
+        assert len(first["tokens"]) == token_count
+        if config_file == "server.yaml":
+            assert first["update_ends"] == [token_count]
+            assert empty["update_ends"] == []
+            assert empty["context_start"] == empty["context_end"] == token_count
         code = """import sys
 from lico_events.common import load
 from lico_events.source import replay

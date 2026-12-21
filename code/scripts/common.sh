@@ -4,8 +4,11 @@ export HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 PYTHONDONTWRITEBYTECODE=1
 PY="$PWD/.envs/lico-core/bin/python"
 CONFIG=${CONFIG:-configs/server.yaml}
 CID=${CID:-c0}
-PROFILE=${PROFILE:-q25_7b_inst}
-ROOT=$("$PY" -c 'import sys,yaml;print(yaml.safe_load(open(sys.argv[1]))["output"])' "$CONFIG")
+settings=$("$PY" -c 'import sys, yaml
+cfg = yaml.safe_load(open(sys.argv[1]))
+print(cfg["segment"]["profile"], cfg["output"])' "$CONFIG")
+read -r default_profile ROOT <<< "$settings"
+PROFILE=${PROFILE:-$default_profile}
 R="$ROOT/$CID"
 SEG="$R/segment/$PROFILE"
 run_stage() {
