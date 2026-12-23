@@ -1,4 +1,4 @@
-"""ChatECNU credit-based inference for the two LoCoMo query roles."""
+"""ChatECNU credit-based inference for LoCoMo retrieval, answering and judging."""
 
 import json
 import time
@@ -94,14 +94,16 @@ def connect(key_file):
 
 class ChatECNU:
     def __init__(self, root, client, profile, role, budget):
-        io.require(role in ("query", "answer"), "invalid ChatECNU role")
+        io.require(role in ("query", "answer", "judge"), "invalid ChatECNU role")
         self.root = root
         self.client = client
         self.role = role
         self.profile = profile
         self.budget = budget
 
-    def __call__(self, prompt):
+    def __call__(self, prompt, validate=None):
+        if self.role == "judge":
+            io.require(callable(validate), "judge requires a verdict validator")
         key = io.sha([self.role, self.profile, prompt])
         folder = self.root / "responses" / key
         dest = folder / "response.json"
@@ -110,7 +112,7 @@ class ChatECNU:
                 row = json.loads(dest.read_bytes())
                 io.require(io.sha(row["raw"]) == row["sha"], "corrupt ECNU response")
                 with io.span(self.role, cache_hit=True, model_id=MODEL):
-                    return row["raw"]
+                    return validate(row["raw"]) if validate else row["raw"]
             for attempt in range(1, MAX_ATTEMPTS + 1):
                 with io.span(
                     self.role, cache_hit=False, model_id=MODEL, attempt=attempt, prompt_hash=key
@@ -149,6 +151,13 @@ class ChatECNU:
                     if not raw or not raw.strip() or info["finish_reason"] != "stop":
                         info["status"] = "invalid"
                         continue
+                    try:
+                        parsed = validate(raw) if validate else raw
+                    except ValueError:
+                        info["status"] = "invalid"
+                        if attempt == MAX_ATTEMPTS:
+                            raise
+                        continue
                     io.write(dest, {"raw": raw, "sha": io.sha(raw)})
-                    return raw
+                    return parsed
             raise ValueError("empty or truncated ChatECNU response")

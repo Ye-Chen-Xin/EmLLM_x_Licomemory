@@ -146,11 +146,18 @@ async def query(g, questions, conf, embed, parse, answer, ranking="weighted"):
                 if e.get("entity")
             ]
             proc.fallbacks = []
-            entities = await proc._find_similar_entities(
-                question, await proc._prepare_entities_with_types_from_extracted(names)
-            )
+            typed = await proc._prepare_entities_with_types_from_extracted(names)
+            if hasattr(embed, "similar_entities"):
+                entities = embed.similar_entities(question, typed, conf.retriever.top_k)
+            else:
+                entities = await proc._find_similar_entities(question, typed)
             pool = plain(await _get_relevant_triples(proc, question, entities))
-            scores, sums = await proc._calculate_all_summary_scores(question, names)
+            if hasattr(embed, "summary_scores"):
+                scores, sums = embed.summary_scores(
+                    question, names, getattr(conf.retriever, "top_summary", 2)
+                )
+            else:
+                scores, sums = await proc._calculate_all_summary_scores(question, names)
             if len(scores) != len(g["summaries"]):
                 proc.fallbacks.append("summary_incomplete")
             ranked = rank(ranker, pool, lookup, scores, time, ranking)

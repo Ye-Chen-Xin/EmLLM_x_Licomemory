@@ -1,0 +1,93 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>LoCoMo 10 · 事件切分与问答</title>
+<style>
+*{box-sizing:border-box}body{background:#f4f5f2;color:#1c3040;font:15px/1.65 system-ui,"Microsoft YaHei",sans-serif;margin:0;font-variant-numeric:tabular-nums}main,header>div{max-width:1200px;margin:auto;padding:22px}header{background:#143447;color:white;border-top:6px solid #38baa4}header p{color:#d3e5e8}h1{font-size:clamp(24px,4vw,38px);line-height:1.25;margin:12px 0}h2{font-size:21px;margin:0 0 12px}h3{font-size:16px;margin:18px 0 6px}p{margin:10px 0}section{background:white;padding:22px;border:1px solid #dbe3e5;border-radius:12px;margin-bottom:18px}.scroll{overflow:auto}table{width:100%;border-collapse:collapse;text-align:right;white-space:nowrap;font-size:14px}td,th{padding:9px;border-bottom:1px solid #e0e8e9}th{color:#486075;background:#f0f4f6;font-weight:600}td:first-child,th:first-child{text-align:left;position:sticky;left:0;background:#f0f4f6}tr:hover td{background:#f1f9f8}.pos,b{color:#006b5d}.neg{color:#af3e24}.pos,.neg{font-weight:650}.note,small{font-size:13px;color:#536679}summary,button,select{cursor:pointer}summary{font-weight:600;padding:10px 0}select,input,button{font:inherit;background:#f8fbfc;border:1px solid #cdd9df;padding:6px 9px;border-radius:7px;color:inherit;min-width:0}button:hover{background:#e5f5f2}label{display:grid;gap:3px;font-size:13px;color:#485b69}.flex{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.wide{flex:1;min-width:165px}article{margin:12px 0;border-top:1px solid #dbe3e5;padding:14px 0;overflow-wrap:anywhere}article h3{margin:4px 0}.reply{display:grid;grid-template-columns:145px 1fr;gap:10px;padding:8px 0;border-bottom:1px dotted #d5dee4}.proof{background:#f1f6f5;padding:12px;border-radius:6px;font-size:14px}.compare{color:#006b5d;background:#e8f7f2;border-radius:6px;padding:10px;margin-top:10px}.mini{display:grid;grid-template-columns:110px minmax(100px,1fr) 52px;align-items:center;gap:8px;margin:10px 0;font-size:14px}.bars{height:26px;display:flex;background:linear-gradient(to right,#fff 49.9%,#a0b1bd 49.9% 50.1%,#fff 50.1%)}.bars>div{flex:1;display:flex}.bars>div:first-child{justify-content:flex-end}.bars span{color:white;line-height:26px;text-align:center;font-weight:600;min-width:30px}.gain{background:#067868}.loss{background:#b1472d}a{color:#006c67}header a{color:#a6ecdd}button:disabled{opacity:.4;cursor:default}blockquote{border-left:4px solid #0a8a79;padding:8px 14px;background:#f2f8f7;margin:12px 0}.key{letter-spacing:2px;font-size:13px;color:#a6ecdd}
+@media(max-width:720px){main,header>div,section{padding:12px}.reply{grid-template-columns:1fr;gap:0}td,th{padding:7px}.mini{grid-template-columns:86px 1fr 36px;font-size:12px}}
+</style>
+<header><div><div class="key">LOCOMO 10　/　LICOMEMORY　·　ECNU-MAX</div><h1>事件切分后，哪些问题答得更好？</h1><p>{{N}} 道相同问题　·　{{GROUPS}} 组共 {{TOTAL}} 条判分　·　<a href="#cases">逐题查看答案与原文 ↓</a></p></div></header>
+<main>
+<section><h2>相对 Session 的净增答对题数</h2><p>按前四类和对抗题分别计算，最右边是合计。</p>
+<div id="bars"></div>
+
+{{METRICS}}
+<p class="note">粗体标出每项得分最高值。消息/摘要包含跨事件重复的发言。全题按题目等权，前四类单列供比较。词级 F1 比较回复和参考答案的词项重合程度，受措辞影响。</p></section>
+<section><h2>01　按题型看差异</h2>
+{{DIFFICULTY}}
+<p class="note">每格给出正确率和相对基线的答对题数变化。</p>
+<h3>需要跨 Session 找证据的问题</h3>{{WITHIN}}
+<p>前四类按标注证据所在的原始 Session 分组。这个分组排除无标注或含无效编号的题。</p>
+</section>
+<section><h2>02　多找到了原文，回答就一定更准吗？</h2>
+<p>每道题的候选实体名称和候选关系三元组在五组间相同。摘要变化会影响关系排序、最终进入提示词的原文和摘要。我们统计每题标注的消息中，有多少比例出现在送给模型的原文块里，再对题目取平均。摘要或三元组里间接提到的信息不计入。</p>
+{{RECALL}}
+<p class="note">最后三列给出题数 / 净增答对数。召回率按原始编号匹配，排除无标注的题。相同召回比例仍可能对应不同原文、顺序或摘要。</p>
+
+<details><summary>分别查看前四类和对抗题</summary><h3>前四类</h3>{{NONADV}}<h3>对抗</h3>{{ADV}}</details>
+</section>
+<section><h2>03　把问题里的人名调换后</h2>
+<p>在同一段对话里交换两位说话人的名字，忽略大小写、空白及末尾的英文问号、句号和叹号。仅保留唯一匹配且标注原文相同的单跳题与对抗题，共 {{MATCHED}} 对。</p>
+{{SWAP}}
+<p class="note">最后一列要求原题判对，换人后判错，而且两份答案经相同的文本规范化后完全一致。它只能识别照搬答案的情形，不能涵盖所有人物混淆。此处采用观察性分组，未单独控制生成波动或裁判偏差。</p>
+
+</section>
+<section><h2>04　优势在不同对话中是否稳定？</h2>
+{{PAIR0}}
+
+<h3>每段对话相对 Session 净增答对数</h3>{{CONV}}
+<details><summary>前四类和对抗题的配对检验</summary><h3>前四类</h3>{{PAIR6}}<h3>对抗题</h3>{{PAIR5}}</details>
+<p class="note">对话配对检验把同一对话内所有题作为一组，枚举 2¹⁰ 种交换方式，比较总差的绝对值。逐题配对使用双侧精确 McNemar 检验，结果仅作参考，因同一对话内的题目可能相关。所有 p 值未做多重比较校正，各子组为探索性分析。</p></section>
+<section id="cases"><h2>05　逐题查看</h2>
+<div class="flex"><label>参照组<select id="a"></select></label><label>对照组<select id="b"></select></label><label>题型<select id="type"></select></label><label>结果变化<select id="change"><option value="any">全部</option><option value="gain">错变对</option><option value="loss">对变错</option><option value="same">判分相同</option><option value="copy">换人后照搬且答错</option></select></label><label>原文召回<select id="trend"><option value="any">全部</option><option value="up">提高</option><option value="flat">不变</option><option value="down">下降</option></select></label><label class="wide">题号或问题关键词<input id="search" placeholder="输入题号或关键词"></label></div>
+<p><button onclick="preset('')">清空筛选</button></p>
+<div id="summary" class="compare" aria-live="polite"></div>
+<div id="examples"></div><div class="flex"><button id="prev">上一页</button><span id="page"></span><button id="next">下一页</button></div></section>
+<section><h2>数据与限制</h2>
+<p>Session 指本项目按原始会话生成摘要的基线。四个事件组都使用相同的 EM-LLM 初切。V5 关窗做四选一，五选开窗增加独立成段选项且改变上下文范围。V6 Greedy 取概率最高的连贯性评分，V6.1 使用三次采样并处理左右归属分歧。开窗时各看前后至多两条消息。以上是不同处理方案的整体比较。</p>
+<p>回答和判分均使用 ecnu-max。所有对抗题统一用“上下文不足以回答”作参考。裁判仅看问题、参考答案和回复，不读取原文。</p>
+<p class="note">已核对所有分组的题号、问题、答案来源、配置、判分和召回。批次 {{RUN}}。此页仅使用本地保存结果，不发网络请求。</p></section></main>
+<script>
+const data={{ROWS}}, names={{LABELS}},cats={{CATS}}, lookup=new Map(data.map(r=>[r.id,r]));
+const el=k=>document.getElementById(k);
+const esc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+const norm=s=>s.toLowerCase().replace(/^[ ?.!]+|[ ?.!]+$/g,'').trim().replace(/\s+/g,' ');
+function score(r,g){return r.ans[g][0]}
+function pm(n){return n>0?'+'+n:String(n)}
+const bars=names.slice(1).map((name,i)=>{
+ const delta=f=>data.filter(f).reduce((s,r)=>s+score(r,i+1)-score(r,0),0);
+ return [name,delta(r=>r.cat<5),delta(r=>r.cat===5)];
+});
+const scale=Math.max(1,...bars.flatMap(([,x,y])=>[Math.abs(x),Math.abs(y)]));
+const bar=(label,x)=>'<div><small>'+label+'</small><div class="bars" style="display:block"><span style="display:block;width:'+Math.abs(x)*100/scale+'%" class="'+(x<0?'loss':'gain')+'">'+pm(x)+'</span></div></div>';
+el('bars').innerHTML=bars.map(([name,x,y])=>'<div class="mini"><span>'+name+'</span><div>'+bar('前四类',x)+bar('对抗题',y)+'</div><strong>'+pm(x+y)+'</strong></div>').join('');
+for (const k of ['a','b','type']) el(k).innerHTML=(k==='type'?cats:names).map((n,i)=>'<option value="'+i+'">'+n+'</option>').join('');
+let page=0;
+function render(){
+ const [a,b,c]=['a','b','type'].map(k=>Number(el(k).value)), change=el('change').value,trend=el('trend').value,q=el('search').value.toLowerCase().trim();
+ const diff=r=>score(r,b)-score(r,a);
+ const view=data.filter(r=>{
+  if(c && r.cat!==c && !(c===6&&r.cat<5)) return false;
+  if(q && !(/^c\d+:\d+$/.test(q)?r.id===q:(r.id+' '+r.q).toLowerCase().includes(q))) return false;
+  const t=r.twin && lookup.get(r.twin);
+  if(change==='copy' && !(t&&score(t,b)&&!score(r,b)&&norm(r.ans[b][1])===norm(t.ans[b][1]))) return false;
+  if(change==='gain'&&diff(r)!==1||change==='loss'&&diff(r)!==-1||change==='same'&&diff(r)!==0) return false;
+  const u=r.ans[a][3],v=r.ans[b][3];
+  if(trend!=='any'&&(u===null||v===null||trend==='up'&&v<=u||trend==='down'&&v>=u||trend==='flat'&&v!==u)) return false;
+  return true
+ });
+ const w=view.filter(r=>diff(r)>0).length,l=view.filter(r=>diff(r)<0).length;
+ el('summary').textContent=view.length+' 题　'+names[b]+' 相对 '+names[a]+'　错变对 '+w+'　对变错 '+l+'　净增 '+pm(w-l);
+ const pages=Math.max(1,Math.ceil(view.length/5));
+ page=Math.max(0,Math.min(page,pages-1));
+ el('prev').disabled=page===0;el('next').disabled=page>=pages-1;el('page').textContent=(page+1)+' / '+pages;
+ el('examples').innerHTML=view.slice(page*5,page*5+5).map(r=>{
+  const t=r.twin && lookup.get(r.twin);
+  const proof=r.ev.map(([k,v])=>esc(k)+'　'+esc(v)).join('<br>')||'未标注';
+  const replies=r.ans.map(([ok,s,h],i)=>'<div class="reply"><div class="'+(ok?'pos':'neg')+'">'+names[i]+' · '+(ok?'对':'错')+'</div><div>'+esc(s)+'<br><small>命中原文 '+(h.map(esc).join('、')||'无')+'</small></div></div>').join('');
+  return '<article><small>'+r.id+' · '+cats[r.cat]+'</small><h3>'+esc(r.q)+'</h3><p>判分参考　'+esc(r.ref)+'</p><div class="proof">'+proof+'</div>'+replies+(t?'<p>换人前的原题　<button onclick="preset(\''+t.id+'\')">'+t.id+'</button> '+esc(t.q)+'<br>'+names[b]+' 对原题的回答　'+esc(t.ans[b][1])+'</p>':'')+'</article>'
+ }).join('')||'<p>未找到匹配题目。</p>';
+}
+function preset(q){for (let [k,v] of Object.entries({a:0,b:1,type:0,change:'any',trend:'any',search:q})) el(k).value=String(v);page=0;render()}
+function jump(n){page+=n;render();el('cases').scrollIntoView()}
+el('prev').onclick=()=>jump(-1);el('next').onclick=()=>jump(1);
+for (const k of ['a','b','type','change','trend','search']) el(k).addEventListener(k==='search'?'input':'change',()=>{page=0;render()});
+preset('');
+</script></html>

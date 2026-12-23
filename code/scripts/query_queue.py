@@ -17,6 +17,7 @@ import yaml
 
 from lico_events import common as io
 from lico_events import ecnu, memory, qa
+from lico_events.__main__ import pinned_code
 from scripts.extraction_queue import CONVERSATIONS
 from scripts.summary_queue import GROUPS, log, paths, timer, timing_status
 
@@ -67,7 +68,8 @@ def question_row(graph, question, conf, embed, generators, ranking, dest, scope)
     return row
 
 
-def conversation(root, group, cid, resources, meta, folder, pool, sample):
+def conversation(root, group, cid, resources, meta, folder, pool, sample, *, prior_meta=None):
+    """Run one graph. Each model and ranking has an independent set of checkpoints."""
     source, _, target = paths(root, group, cid)
     questions = io.load(source.parent / "questions", "questions")
     graph = io.load(target / "graph", "graph")
@@ -75,22 +77,70 @@ def conversation(root, group, cid, resources, meta, folder, pool, sample):
     io.require(graph["config"]["embedding"] == meta["embedding"], "wrong BGE revision")
     parents = {"graph": graph["id"], "questions": questions["id"]}
     scope = io.sha([parents, meta])
-    out = target / ("answers-ecnu-max" + ("-paper" if meta["ranking"] == "paper" else ""))
+    model_id = meta.get("profiles", {}).get("answer", {}).get("id", ecnu.MODEL)
+    io.require(model_id in (ecnu.MODEL, "deepseek-flash"), "unknown QA model")
+    out = target / (f"answers-{model_id}" + ("-paper" if meta["ranking"] == "paper" else ""))
     items = questions["data"]
     if (out / "_SUCCESS").is_file():
         old = io.load(out, "answers")
-        io.require(old["config"] == meta and old["parents"] == parents, "stale output")
+        io.require(
+            (old["config"] == meta or (prior_meta is not None and old["config"] == prior_meta))
+            and old["parents"] == parents,
+            "stale output",
+        )
         io.require([r["qid"] for r in old["data"]] == [q["qid"] for q in items], "wrong coverage")
         return {"done": len(items), "reused": True}
 
+    # Old rows remain in their original namespace, with the original checksums.
+    prior_scope = io.sha([parents, prior_meta]) if prior_meta is not None else None
+    old_rows = []
     out.mkdir(exist_ok=True)
     io.trace = out / "trace.jsonl"
     rows = {}
     pending = {}
     failed = []
     try:
+        jobs = []
         for i, question in enumerate(items[:sample]):
-            dest = out / "rows" / scope / f"{i:04d}.json"
+            filename = f"{i:04d}.json"
+            dest = out / "rows" / scope / filename
+            row_scope = scope
+            if prior_scope is not None:
+                prior = out / "rows" / prior_scope / filename
+                if prior.is_file():
+                    io.require(not dest.exists(), "two checkpoints for one question")
+                    dest, row_scope = prior, prior_scope
+                    old_rows.append(question["qid"])
+            if dest.is_file():
+                rows[i] = question_row(
+                    graph["data"], question, *resources, meta["ranking"], dest, row_scope
+                )
+            else:
+                jobs.append((i, question, dest))
+        if rows:
+            io.write(
+                folder / "progress.json",
+                {
+                    "group": group,
+                    "cid": cid,
+                    "done": len(rows),
+                    "total": len(items),
+                    "failed": [],
+                    "updated": io.now(),
+                },
+            )
+        if old_rows:
+            io.write(
+                out / "resumed.json", {"scope": prior_scope, "config": prior_meta, "qids": old_rows}
+            )
+        if jobs and meta.get("batch_size"):
+            from lico_events.batch_retrieval import BatchIndex
+
+            conf, embed, generators = resources
+            with io.span("prepare_vectors", batch_size=meta["batch_size"]):
+                index = BatchIndex(embed, graph["data"], items, meta["batch_size"])
+            resources = (conf, index, generators)
+        for i, question, dest in jobs:
             future = pool.submit(
                 question_row, graph["data"], question, *resources, meta["ranking"], dest, scope
             )
@@ -121,6 +171,7 @@ def conversation(root, group, cid, resources, meta, folder, pool, sample):
             io.save(out, "answers", [rows[i] for i in range(len(items))], parents, meta)
         return {
             "done": len(rows),
+            "previous_rows": len(old_rows),
             "failed": failed,
             "fallbacks": sum(bool(r["fallbacks"]) for r in rows.values()),
         }
@@ -170,6 +221,8 @@ def run(args, cfg, root, folder, timings, details, queue):
             ]
         ),
     }
+    # The verdict validator is used only for judging. Keep existing answer checkpoints.
+    meta["code"] = pinned_code({"query": meta["code"]}, "pre_ecnu_judge")["query"]
     embed = SharedBGE(conf.embedding)
     io.require(hasattr(embed.client, "encode") and embed.device.type == "cuda", "BGE unavailable")
     budget = ecnu.CreditBudget(folder, args.max_credits)
