@@ -9,6 +9,7 @@ import time
 import uuid
 from contextlib import contextmanager
 from datetime import timezone, datetime
+from contextvars import ContextVar
 from pathlib import Path
 
 
@@ -95,7 +96,7 @@ def save(p, kind, data, parents, config, resume=False):
 
 run = uuid.uuid4().hex
 trace = None
-stack = []
+current_span = ContextVar("current_span", default=None)
 
 
 @contextmanager
@@ -106,7 +107,7 @@ def span(operation, **info):
         run_id=run,
         operation=operation,
         span_id=uuid.uuid4().hex,
-        parent_id=stack[-1] if stack else None,
+        parent_id=current_span.get(),
         start_utc=now(),
         status="ok",
         pid=os.getpid(),
@@ -116,14 +117,14 @@ def span(operation, **info):
         unavailable_reason="unmetered unless supplied",
         **info,
     )
-    stack.append(record["span_id"])
+    token = current_span.set(record["span_id"])
     try:
         yield record
     except BaseException as e:
         record.update(status="failed", error_type=type(e).__name__)
         raise
     finally:
-        stack.pop()
+        current_span.reset(token)
         record.update(
             end_utc=now(),
             elapsed_ms=(time.perf_counter_ns() - start) / 1e6,
@@ -131,7 +132,7 @@ def span(operation, **info):
             peak_rss_kb=resource.getrusage(resource.RUSAGE_SELF).ru_maxrss,
         )
         torch = sys.modules.get("torch")
-        if torch is not None and torch.cuda.is_initialized() and not stack:
+        if torch is not None and torch.cuda.is_initialized() and current_span.get() is None:
             record["process_gpu_peaks"] = [
                 dict(
                     device=i,

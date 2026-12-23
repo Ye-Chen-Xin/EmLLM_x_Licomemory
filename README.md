@@ -70,7 +70,7 @@
 |---|---|
 | [完整消息回放](code/README.md#按完整消息回放) | 在相邻事件中展示完整共享消息，仅改变显示方式 |
 | [浏览器查看分割结果](#用浏览器查看分割结果) | 单组查看、双组对比、版本总览、远程访问 |
-| [记忆与问答](code/docs/features.md#分割与问答) | Evidence-level Association、E0、E1-M、E1-C |
+| [记忆与问答](code/docs/features.md#分割与问答) · [下游参数、Prompt 与原版差异](code/docs/licomemory.md) | 跨事件原文索引、并发抽取、两种重排与第 5 类评价 |
 
 ## 参数建议
 
@@ -155,7 +155,7 @@ CUDA_VISIBLE_DEVICES=0 python -m scripts.postprocess_messages
 python -m scripts.view_segments --compare --session D1
 ```
 
-`pilot.sh` 默认对第一段对话 `c0` 执行逐消息 SM 分割，并回放原始 Session 和 SM 事件。分割结果保存在 `artifacts/v-default/c0/`。后处理独立执行，按 [server.yaml](code/configs/server.yaml) 的 `postprocess` 配置做单次连续性评分，每侧最多 2 条消息，不使用温度。结果另存到 `artifacts/v-default/post-messages-v6-greedy-w2/c0/`，不会替换原始分割或 E1-M 回放。重复实验可指定新的 `--name`，详见[按参数运行](code/docs/message_postprocess.md#按参数运行)。
+`pilot.sh` 默认对第一段对话 `c0` 执行逐消息 SM 分割，此时不做 LiCoMemory 切块。分割结果保存在 `artifacts/v-default/c0/`。后处理独立执行，按 [server.yaml](code/configs/server.yaml) 的 `postprocess` 配置做单次连续性评分，每侧最多 2 条消息，不使用温度。结果另存到 `artifacts/v-default/post-messages-v6-greedy-w2/c0/`，不会覆盖原始分割。下游使用 [downstream.sh](code/scripts/downstream.sh) 自动生成或复用后处理结果，详见[下游说明](code/docs/licomemory.md)。重复实验可指定新的 `--name`，详见[按参数运行](code/docs/message_postprocess.md#按参数运行)。
 
 ## 用浏览器查看分割结果
 

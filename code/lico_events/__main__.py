@@ -5,6 +5,7 @@ import logging
 import os
 import re
 import sys
+from functools import partial
 from pathlib import Path
 
 import yaml
@@ -49,7 +50,7 @@ def resume_code(stage, out, files, current):
     return current
 
 
-def run(a, cfg, out):
+def run(a, cfg, out, *, summary_generator=None, extraction_generator=None):
     stage = a.stage
     if stage == "audit":
         from .audit import audit
@@ -58,17 +59,19 @@ def run(a, cfg, out):
     if stage in ("report", "demo"):
         from .report import report
 
-        return report(a.runs, out)
+        return report(a.runs, out, a.facts)
     repo = cfg["repos"]
-    sys.path.insert(0, str(Path(repo["lico"]).resolve()))
+    if stage not in ("prepare", "segment", "replay"):
+        sys.path.insert(0, str(Path(repo["lico"]).resolve()))
     logging.disable(logging.CRITICAL)
     components = {
         "prepare": ["source"],
         "segment": ["segment", "models"],
         "replay": ["source"],
+        "chunk": ["memory", "source"],
         "build": ["memory"],
         "extract": ["memory", "models"],
-        "summarize": ["memory", "models"],
+        "summarize": ["memory", "source", "models"],
         "query": ["qa", "models", "native_candidates"],
         "judge": ["qa", "models"],
     }
@@ -91,6 +94,21 @@ def run(a, cfg, out):
         name: io.filehash(Path("lico_events") / (name + ".py"))
         for name in components[stage] + ["__main__", "common"]
     }
+    # Chunk retries and the shared model instance only change extraction.
+    if stage != "extract":
+        files = pinned_code(files, "pre_extraction_retry")
+    # The corrected example and native parser affect only the summary stage.
+    if stage != "summarize":
+        files = pinned_code(files, "pre_summary_parser")
+    # Sharing facts changes only extraction and graph construction. Keep existing
+    # segmentations, event mappings, summaries and original chunk IDs reusable.
+    if stage not in ("extract", "build"):
+        files = pinned_code(files, "pre_shared_facts")
+    if stage in ("prepare", "segment", "replay"):
+        files = pinned_code(files, "pre_parallel_memory")
+    if stage == "segment":
+        # Only Generator changed in models.py. Segmentation uses local() and profile().
+        files = pinned_code(files, "pre_downstream_generation")
     if stage != "replay" or not a.whole_messages:
         files = pinned_code(files, "pre_whole_messages")
     # Preserve legacy fingerprints only for the pinned, unchanged routing behavior.
@@ -100,13 +118,17 @@ def run(a, cfg, out):
     ):
         files = pinned_code(files, "pre_contiguity")
     code = sha(files)
-    if a.resume and (
-        stage != "segment"
-        or not {"SMC", "SMC_RATIO"}.intersection(a.modes or cfg["segment"]["modes"])
+    if (
+        a.resume
+        and stage != "extract"
+        and (
+            stage != "segment"
+            or not {"SMC", "SMC_RATIO"}.intersection(a.modes or cfg["segment"]["modes"])
+        )
     ):
         code = resume_code(stage, out, files, code)
     meta = dict(code=code)
-    if stage != "replay":
+    if stage not in ("replay", "prepare"):
         root = repo["em" if stage == "segment" else "lico"]
         meta["upstream"] = sha(inventory(Path(root), {".py", ".yaml"}))
     if stage == "prepare":
@@ -116,6 +138,26 @@ def run(a, cfg, out):
             info["bytes_read"] = len(raw)
             row = json.loads(raw)[int(a.conversation[1:])]
         src, questions, gold = prepare(row, a.conversation)
+        # Older segment manifests reference a source that also stored fixed
+        # pairs. Reuse its ID only after checking every original message/date.
+        if a.resume and (out / "source" / "_SUCCESS").exists():
+            old = load(out / "source", "source")
+            if "chunks" in old["data"]:
+
+                def inputs_for_segmentation(data):
+                    return (
+                        data["cid"],
+                        [
+                            (s["sid"], s["time"], [t["raw"] for t in s["turns"]])
+                            for s in data["sessions"]
+                        ],
+                    )
+
+                require(
+                    inputs_for_segmentation(old["data"]) == inputs_for_segmentation(src),
+                    "different source messages",
+                )
+                src, meta = old["data"], old["config"]
         sid = save(out / "source", "source", src, {}, meta, a.resume)
         qid = save(out / "questions", "questions", questions, dict(source=sid), meta, a.resume)
         save(
@@ -130,9 +172,10 @@ def run(a, cfg, out):
     needs = dict(
         segment="source",
         replay="source",
-        extract="source",
-        summarize="events",
-        build="source events facts summaries",
+        chunk="source events",
+        extract="chunks",
+        summarize="source events",
+        build="source events chunks facts summaries",
         query="graph questions",
         judge="answers gold",
     )
@@ -153,8 +196,14 @@ def run(a, cfg, out):
             inputs["segments"] = load(a.segments, "segments")
     parents = {k: v["id"] for k, v in inputs.items()}
     data = {k: v["data"] for k, v in inputs.items()}
-    for m in inputs.values():
+    for kind, m in inputs.items():
         for k, v in m["parents"].items():
+            # A refined segmentation points to its raw predecessor, not itself.
+            if stage == "replay" and kind == k == "segments":
+                require(
+                    m["config"]["segment"].get("message_postprocess"), "unexpected segments parent"
+                )
+                continue
             if k in parents:
                 require(parents[k] == v, "different " + k)
     if stage == "replay":
@@ -164,8 +213,38 @@ def run(a, cfg, out):
             )
         if a.whole_messages:
             meta["whole_messages"] = True
+        if a.resume and (out / "_SUCCESS").exists():
+            old = load(out, "events")
+            if "memberships" in old["data"]:
+                # Legacy fragment references are ignored by the new pipeline.
+                projected = dict(old["data"])
+                projected.pop("memberships")
+                projected["events"] = [
+                    {k: v for k, v in e.items() if k != "fragments"} for e in projected["events"]
+                ]
+                require(old["parents"] == parents and projected == result, "different events")
+                return old["id"]
         return save(out, "events", result, parents, meta, a.resume)
-    from .models import Generator, local, profile
+    if stage in ("chunk", "summarize"):
+        from .memory import chunk_sessions, session_documents
+
+        docs = session_documents(
+            data["source"], data["events"], original="segments" not in inputs["events"]["parents"]
+        )
+        if stage == "chunk":
+            return save(
+                out, "chunks", chunk_sessions(data["source"], docs), parents, meta, a.resume
+            )
+    if stage in ("extract", "build"):
+        from .memory import extraction_inputs
+
+        corpus, fact_parents = extraction_inputs(inputs["chunks"])
+    if stage == "build":
+        require(inputs["facts"]["parents"] == fact_parents, "wrong chunk extraction")
+        require(
+            inputs["summaries"]["parents"].get("events") == parents["events"], "wrong summaries"
+        )
+    from .models import EXTRACTION_MAX_ATTEMPTS, Generator, local, profile
 
     roles = {
         "query": ["query", "answer"],
@@ -183,7 +262,18 @@ def run(a, cfg, out):
             if role in ("extraction", "summary")
             else cfg["qa"][role]
         )
-        profiles[role] = profile(cfg, name)
+        supplied = {"summary": summary_generator, "extraction": extraction_generator}.get(role)
+        if supplied is not None:
+            require(
+                supplied.role == role
+                and supplied.cfg is cfg
+                and not a.profile
+                and not supplied.paid,
+                f"wrong local {role} generator",
+            )
+            profiles[role] = supplied.p
+        else:
+            profiles[role] = profile(cfg, name)
     meta.update(
         profiles=profiles,
         runtime={
@@ -386,28 +476,74 @@ def run(a, cfg, out):
         return
     from . import memory, qa
 
-    if stage == "extract":
-        cfg = dict(cfg, scope=parents["source"])
-    conf = memory.native_config(cfg)
     if stage in ("build", "query"):
+        conf = memory.native_config(cfg)
         model = Path(conf.embedding.model)
         require(model.is_dir(), f"missing local BGE {model}")
         meta["embedding"] = sha(inventory(model))
         if stage == "query":
+            ranking = cfg["memory"].get("ranking", "weighted")
+            if ranking == "upstream_with_valid_provenance":
+                ranking = "weighted"
+            require(ranking in ("weighted", "paper"), "unknown memory.ranking")
+            meta.update(ranking=ranking, rerank_k=conf.retriever.rerank_k)
             graph = inputs["graph"]
             require(
                 graph["parents"]["source"] == inputs["questions"]["parents"]["source"],
                 "wrong questions",
             )
             require(graph["config"]["embedding"] == meta["embedding"], "wrong BGE revision")
+    if stage in ("extract", "summarize"):
+        meta["concurrency"] = {
+            k: cfg["memory"].get(k)
+            for k in ("enable_concurrent", "max_concurrent", "local_batch_size")
+        }
+    if stage == "extract":
+        meta["max_attempts"] = EXTRACTION_MAX_ATTEMPTS
+        # save() takes its own short publication lock. Serialize the full
+        # check/generate/publish cycle separately, even across processes.
+        with lock(out / ".extraction"):
+            if (out / "_SUCCESS").exists():
+                existing = load(out, "facts")
+                require(
+                    existing["parents"] == fact_parents, "different original chunks: " + str(out)
+                )
+                require(
+                    existing["config"] == meta, "different extraction configuration: " + str(out)
+                )
+                memory.validate_facts(corpus["chunks"], existing["data"])
+                print("cache hit", out)
+                return existing["id"]
+            scope = sha(fact_parents)
+            if extraction_generator is None:
+                gen = Generator(
+                    profiles["extraction"], dict(cfg, scope=scope), a.allow_paid, "extraction"
+                )
+                generate = gen
+            else:
+                gen = extraction_generator
+                generate = partial(gen, scope=scope)
+            result = memory.extract(corpus, generate, gen.workers)
+            memory.validate_facts(corpus["chunks"], result)
+            failed = [
+                dict(
+                    chunk=r["chunk"],
+                    session_id=r["session_id"],
+                    dia_ids=c["dia_ids"],
+                    **r["extraction_error"],
+                )
+                for c, r in zip(corpus["chunks"], result)
+                if "extraction_error" in r
+            ]
+            write(out / "failed_chunks.json", failed)
+            return save(out, "facts", result, fact_parents, meta)
     if stage == "judge":
         require(
             inputs["answers"]["parents"]["questions"] == inputs["gold"]["parents"]["questions"],
             "wrong gold",
         )
-        meta.update(qa=cfg["qa"])
+        meta.update(qa=cfg["qa"], adversarial_reference=qa.ADVERSARIAL_REFERENCE)
     kind = dict(
-        extract="facts",
         summarize="summaries",
         build="graph",
         query="answers",
@@ -429,16 +565,20 @@ def run(a, cfg, out):
             embed.client is not None and hasattr(embed.client, "encode"),
             "BGE unavailable",
         )
-    gen = {k: Generator(p, cfg, a.allow_paid, k) for k, p in profiles.items()}
-    if stage == "extract":
-        result = memory.extract(data["source"], gen["extraction"])
-    elif stage == "summarize":
-        result = memory.summarize(data["events"], gen["summary"])
+    gen = {
+        k: summary_generator
+        if k == "summary" and summary_generator is not None
+        else Generator(p, cfg, a.allow_paid, k)
+        for k, p in profiles.items()
+    }
+    if stage == "summarize":
+        stats = {}
+        result = memory.summarize(docs, gen["summary"], gen["summary"].workers, stats=stats)
+        write(out / "summary_stats.json", stats)
     elif stage == "build":
         result = asyncio.run(
             memory.build(
-                data["source"],
-                data["events"],
+                data["chunks"],
                 data["facts"],
                 data["summaries"],
                 conf,
@@ -454,6 +594,7 @@ def run(a, cfg, out):
                 embed,
                 gen["query"],
                 gen["answer"],
+                ranking=ranking,
             )
         )
     else:
@@ -473,6 +614,7 @@ def main():
             "prepare",
             "segment",
             "replay",
+            "chunk",
             "extract",
             "summarize",
             "build",
@@ -489,6 +631,7 @@ def main():
         "source",
         "segments",
         "events",
+        "chunks",
         "facts",
         "summaries",
         "graph",
@@ -529,6 +672,10 @@ def main():
             for method in {"SMC", "SMC_RATIO"}.intersection(modes):
                 cfg["segment"].setdefault(method.lower(), {})["epsilon"] = a.epsilon
     root = Path(cfg["output"]) / a.conversation
+    if a.stage == "extract" and not a.out:
+        a.out = root / "facts"
+    if a.stage == "build" and not a.facts:
+        a.facts = root / "facts"
     out = (
         Path(a.out)
         if a.out

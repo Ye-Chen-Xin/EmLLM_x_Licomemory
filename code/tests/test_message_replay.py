@@ -14,8 +14,7 @@ class MessageReplayTest(unittest.TestCase):
         self.session = dict(
             sid="D1", text=text, text_hash=sha(text), turns=turns, base=20, time="", date=""
         )
-        chunk = dict(start=0, end=len(text), session_id="D1", chunk_id=0, text=text)
-        self.source = dict(id="src", data=dict(sessions=[self.session], chunks=[chunk], hard=[]))
+        self.source = dict(id="src", data=dict(sessions=[self.session], hard=[]))
 
     def read(self, cuts, whole=True):
         row = dict(sid="D1", text_hash=self.session["text_hash"], bounds=[0, *cuts, 11])
@@ -28,9 +27,10 @@ class MessageReplayTest(unittest.TestCase):
             a, b = result["events"]
             self.assertEqual([a["text"], b["text"]], ["Aaa\nB猫🌿", "B猫🌿\nCcc"])
             self.assertEqual([a["dia_ids"], b["dia_ids"]], [["A", "B"], ["B", "C"]])
-            self.assertEqual([m["span"] for m in result["memberships"]], [[0, 7], [4, 11]])
+            self.assertEqual([a["span"], b["span"]], [[0, 7], [4, 11]])
+            self.assertNotIn("memberships", result)
             self.assertEqual(b["global_span"], [24, 31])
-            self.assertEqual(b["fragments"][0]["speakers"], ["B", "C"])
+            self.assertNotIn("fragments", b)
             self.assertEqual(result["forward_calls"], 0)
 
     def test_separators_and_consecutive_messages(self):

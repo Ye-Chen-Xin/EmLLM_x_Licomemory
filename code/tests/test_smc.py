@@ -165,6 +165,9 @@ def test_resume_pinned_cache(tmp_path):
     mapping = json.loads(Path("locks/pre_smc.json").read_text())
     files = {key: filehash(Path("lico_events") / (key + ".py")) for key in mapping}
     # Match the segment entry point before checking compatibility with pre-SMC runs.
+    files = pinned_code(files, "pre_extraction_retry")
+    files = pinned_code(files, "pre_summary_parser")
+    files = pinned_code(files, "pre_shared_facts")
     files = pinned_code(files, "pre_whole_messages")
     old = sha({k: mapping[k][v] for k, v in files.items()})
     save(tmp_path / "SM", "segments", [], {}, {"code": old})

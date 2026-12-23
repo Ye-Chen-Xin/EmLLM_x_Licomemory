@@ -53,10 +53,11 @@ segment:
 memory:
   summary: gpt
   extraction: gpt
-  association: evidence
-  original_chunks: true
+  enable_concurrent: true
+  max_concurrent: 16
+  local_batch_size: 4
   embedding: BAAI/bge-m3
-  ranking: upstream_with_valid_provenance
+  ranking: weighted  # weighted (default) or paper (harmonic mean)
 qa: {query: gpt, answer: gpt, judge: gpt, judge_effort: low, judge_max_completion_tokens: 128}
 experiments: {primary: [E0, E1-M], secondary: [E1-C, E2, E3, E4, E5, E6]}
 telemetry: {per_step: true, per_request: true, keep_upstream_raw: true, redact_secrets: true}

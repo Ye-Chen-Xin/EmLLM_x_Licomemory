@@ -6,8 +6,11 @@ from types import SimpleNamespace
 
 from .common import require, span
 
+ADVERSARIAL_REFERENCE = "Context insufficient to answer"
 
-def rank(ranker, candidates, lookup, scores, time):
+
+def rank(ranker, candidates, lookup, scores, time, ranking="weighted"):
+    require(ranking in ("weighted", "paper"), "unknown memory.ranking")
     if not candidates:
         return []
     baseline = [dict(t) for t in candidates]
@@ -23,16 +26,21 @@ def rank(ranker, candidates, lookup, scores, time):
             if k in seen:
                 continue
             seen.add(k)
-            ss = scores.get(p["session_id"], 0) or 0.01
+            ss = scores.get(p["session_id"], 0)
+            st = float(t["similarity_score"])
+            if ranking == "paper":
+                # Harmonic fusion assumes nonnegative relevance. A nonpositive
+                # cosine supplies no positive support and cannot be a divisor.
+                sem = 2 * ss * st / (ss + st) if ss > 0 and st > 0 else 0.0
+            else:
+                ss = ss or 0.01
+                sem = ranker.weights["summary"] * ss + ranker.weights["similarity"] * st
             gap = (
                 ranker._calculate_time_gap_days(time.split()[0][:10], p["timestamp"])
                 if time and p["timestamp"]
                 else 0
             )
             w = math.exp(-((gap / scale) ** ranker.rerank_k)) if gap >= 0 else 1.0
-            sem = ranker.weights["summary"] * ss + ranker.weights["similarity"] * float(
-                t["similarity_score"]
-            )
             paths.append(
                 dict(
                     p,
@@ -69,7 +77,7 @@ def plain(x):
     return x
 
 
-async def query(g, questions, conf, embed, parse, answer):
+async def query(g, questions, conf, embed, parse, answer, ranking="weighted"):
     import networkx as nx
     from base.llm import LLMManager
     from query.query_processor import QueryProcessor
@@ -79,8 +87,9 @@ async def query(g, questions, conf, embed, parse, answer):
     from .native_candidates import _get_relevant_triples
 
     class Processor(QueryProcessor):
-        async def _find_similar_entities_fallback(self, *args):
-            raise RuntimeError("embedding failure")
+        async def _find_similar_entities_fallback(self, names):
+            self.fallbacks.append("entity_string")
+            return await super()._find_similar_entities_fallback(names)
 
         async def _get_chunk_content(self, cid, session_id=""):
             require(str(cid) in self.dynamic_memory.chunk_storage, "unknown chunk")
@@ -102,12 +111,15 @@ async def query(g, questions, conf, embed, parse, answer):
     for r in g["rels"]:
         k = (r["src"], r["tgt"], r["relation"])
         lookup[k] = r
+        # Older graphs kept raw Session IDs on edges. Paths reflect the active grouping.
+        sessions = list(dict.fromkeys(p["session_id"] for p in r["paths"]))
         graph.add_edge(
             *k,
             relation_name=r["relation"],
             embedding=r["embedding"],
             session_time=r.get("create_time") or r["session_time"],
-            session_id=r["session_id"],
+            session_id=sessions[0] if len(sessions) == 1 else None,
+            session_ids=sessions,
             chunk_id=r["chunk_id"],
             chunk_ids=r.get("chunk_ids", []),
         )
@@ -133,13 +145,15 @@ async def query(g, questions, conf, embed, parse, answer):
                 for e in await LLMManager.extract_entities(Parser(), question, time)
                 if e.get("entity")
             ]
+            proc.fallbacks = []
             entities = await proc._find_similar_entities(
                 question, await proc._prepare_entities_with_types_from_extracted(names)
             )
             pool = plain(await _get_relevant_triples(proc, question, entities))
             scores, sums = await proc._calculate_all_summary_scores(question, names)
-            require(len(scores) == len(g["summaries"]), "summary coverage")
-            ranked = rank(ranker, pool, lookup, scores, time)
+            if len(scores) != len(g["summaries"]):
+                proc.fallbacks.append("summary_incomplete")
+            ranked = rank(ranker, pool, lookup, scores, time, ranking)
             top = ranker.get_top_k_triples(ranked)
             proc.used = []
             chunks = await proc._get_chunks_for_triples(top)
@@ -150,6 +164,8 @@ async def query(g, questions, conf, embed, parse, answer):
                 dict(
                     q,
                     entities=entities,
+                    fallbacks=proc.fallbacks,
+                    ranking=ranking,
                     candidates=pool,
                     summary_scores=scores,
                     ranked=ranked,
@@ -181,10 +197,12 @@ def judge(rows, gold, gen):
         )
         evidence = set(g.get("evidence", []))
         recall = len(evidence.intersection(r["dia_ids"])) / len(evidence) if evidence else None
-        ref = g.get("answer")
+        # The reference is supplied only to the judge, never to the answer model.
+        ref = ADVERSARIAL_REFERENCE if str(g.get("category")) == "5" else g.get("answer")
         record = dict(
             r,
             category=g.get("category"),
+            reference=ref,
             recall=recall,
             correct=None,
             f1=None,

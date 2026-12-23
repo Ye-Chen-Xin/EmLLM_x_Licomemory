@@ -1,4 +1,4 @@
-"""Adapted from LiCoMemory query/query_processor.py:456-569. Key parallel edges by relation and propagate embedding errors."""
+"""Adapted from LiCoMemory query/query_processor.py:456-569. Key parallel edges by relation and retain upstream entity-bonus fallback."""
 
 import time
 from typing import Any
@@ -45,6 +45,7 @@ async def _get_relevant_triples(
                     "chunk_id": data.get("chunk_id", ""),
                     "chunk_ids": data.get("chunk_ids", []),
                     "session_id": data.get("session_id", ""),
+                    "session_ids": data.get("session_ids", []),
                     "timestamp": timestamp,
                     "entity_bonus": entity_bonus,
                     "src_in_entities": src in entity_ranking,
@@ -106,8 +107,12 @@ async def _get_relevant_triples(
 
                 triple["similarity_score"] = similarity_score
                 triple["final_score"] = final_score
-        except Exception:
-            raise
+        except Exception as exc:
+            logger.warning("Triple embedding failed, using entity bonus: %s", exc)
+            self.fallbacks.append("triple_entity_bonus")
+            for triple in candidate_triples:
+                triple["similarity_score"] = 0.0
+                triple["final_score"] = triple["entity_bonus"]
     candidate_triples.sort(key=lambda x: x["final_score"], reverse=True)
     top_k = (
         getattr(self.config.retriever, "top_k_triples", 10)

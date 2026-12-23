@@ -40,9 +40,10 @@ def fixture():
 def test_source(tmp_path):
     src, q, g = fixture()
     assert "answer" not in str(q) and "qa" not in src
-    assert src["chunks"][0]["text"] == "A: 猫猫 Osaka work\nA: ok"
+    assert "chunks" not in src
+    assert src["sessions"][0]["text"] == "A: 猫猫 Osaka work\nA: ok"
     assert src["hard"][0]["offset"] == src["hard"][1]["offset"]
-    assert "🌿" in src["chunks"][1]["text"]
+    assert "🌿" in src["sessions"][2]["text"]
     save(tmp_path, "source", src, {}, {})
     assert len(replay(load(tmp_path))["events"]) == 2
     p = tmp_path / "manifest.json"
@@ -52,15 +53,6 @@ def test_source(tmp_path):
 
 
 def test_errors():
-    c = fixture()[0]["chunks"][0]
-    assert memory.locate(c, dict(quote="猫", occurrence=1))["span"] == [4, 5]
-    for e in [
-        dict(quote="猫", occurrence=2),
-        dict(quote="missing", occurrence=0),
-        dict(quote="", occurrence=0),
-    ]:
-        with pytest.raises(ValueError):
-            memory.locate(c, e)
     for x in ["", "yes no", "no."]:
         with pytest.raises(ValueError):
             qa.verdict(x)
@@ -138,22 +130,12 @@ def test_pair(tmp_path):
     conf = memory.native_config(cfg)
 
     def generate(prompt, validate):
-        if "occurrence" in prompt:
+        if "##END##" in prompt:
+            assert "occurrence" not in prompt
             return validate(
-                json.dumps(
-                    dict(
-                        entities=[
-                            '("entity"|"A"|"person")',
-                            '("entity"|"Osaka"|"location")',
-                        ],
-                        relationships=[
-                            dict(
-                                tuple='("relationship"|"2023/01/01"|"D1"|"A"|"Osaka"|"visited"|"9")',
-                                evidence=[dict(quote="Osaka", occurrence=0)],
-                            )
-                        ],
-                    )
-                )
+                '("entity"|A|person)##("entity"|Osaka|location)##'
+                '("relationship"|2023/01/01|D1|A|Osaka|visited|9)##'
+                '("relationship"|2023/01/01|D1|A|Osaka|worked in|8)####END##'
             )
         return validate(
             json.dumps(
@@ -164,21 +146,38 @@ def test_pair(tmp_path):
             )
         )
 
-    facts = memory.extract(src, generate)
     source = dict(data=src, id=sha(src))
     rows = [
         dict(sid=s["sid"], text_hash=s["text_hash"], bounds=sorted({0, len(s["text"])}))
         for s in src["sessions"]
     ]
-    rows[0]["bounds"][1:1] = [5, 11]
+    rows[0]["bounds"][1:1] = [src["sessions"][0]["turns"][0]["span"][1]]
     seg = dict(parents=dict(source=source["id"]), data=rows)
     for i, partition in enumerate([None, seg]):
-        events = replay(source, partition)
-        sums = memory.summarize(events, generate)
-        graph = asyncio.run(memory.build(src, events, facts, sums, conf, Fake()))
-        assert len(graph["rels"]) == 1
-        assert len(graph["rels"][0]["paths"]) == 2
-        assert len(graph["memberships"]) == 2 + i * 2
+        events = replay(source, partition, whole_messages=partition is not None)
+        docs = memory.session_documents(src, events, original=partition is None)
+        sums = memory.summarize(docs, generate)
+        corpus = memory.chunk_sessions(src, docs)
+        facts = memory.extract(corpus, generate)
+        graph = asyncio.run(memory.build(corpus, facts, sums, conf, Fake()))
+        assert [c["session_id"] for c in graph["chunks"]] == ["D1", "D3"]
+        assert len(facts) == 2 and "facts" not in graph
+        for item in [*graph["rels"], *dict(graph["nodes"]).values()]:
+            assert item["session_ids"] == corpus["session_ids"]
+            assert item["session_id"] is None
+            assert item["chunk_ids"] == [0, 1]
+            assert [(p["chunk_id"], p["session_id"]) for p in item["paths"]] == [
+                (m["chunk"], m["event"]) for m in graph["memberships"]
+            ]
+        assert [m["chunk"] for m in graph["memberships"]] == [0] * (1 + i) + [1]
+        assert [m["event"] for m in graph["memberships"]] == corpus["session_ids"]
+        if i:
+            a, b = graph["rels"][0]["paths"][:2]
+            assert a["oid"] == b["oid"] and a["chunk_id"] == b["chunk_id"] == 0
+        assert [p["session_id"] for p in graph["rels"][0]["paths"]] == corpus["session_ids"]
+        assert len(graph["rels"]) == 2
+        assert all(len(rel["paths"]) == 2 + i for rel in graph["rels"])
+        assert len(graph["memberships"]) == 2 + i
         p = tmp_path / str(i)
         save(p, "graph", graph, {}, {})
         ans = asyncio.run(
@@ -191,7 +190,41 @@ def test_pair(tmp_path):
                 lambda _: "Osaka",
             )
         )
+        assert {t["relation"] for t in ans[0]["candidates"]} == {"visited", "worked in"}
         assert ans[0]["chunks"] == [0, 1]
+        assert all(t["session_ids"] == corpus["session_ids"] for t in ans[0]["candidates"])
+        if i:
+            from query.triple_reranker import TripleReranker
+
+            lookup = {(r["src"], r["tgt"], r["relation"]): r for r in graph["rels"]}
+            for eid in corpus["session_ids"][:2]:
+                ranked = qa.rank(TripleReranker(conf), ans[0]["candidates"], lookup, {eid: 1}, "")
+                assert ranked and all(t["session_id"] == eid for t in ranked)
+                assert all(t["chunk_id"] == 0 and t["chunk_ids"] == [0, 1] for t in ranked)
+                assert all(t["session_ids"] == corpus["session_ids"] for t in ranked)
+        assert not ans[0]["fallbacks"]
+
+        class Broken(Fake):
+            async def get_embeddings(self, texts, need_tensor=False):
+                raise RuntimeError("simulated outage")
+
+        fallback = asyncio.run(
+            qa.query(
+                load(p)["data"],
+                q,
+                conf,
+                Broken(),
+                lambda _: '("entity"|Osaka|location)',
+                lambda _: "Osaka",
+            )
+        )[0]
+        assert fallback["entities"][0]["name"] == "Osaka"
+        assert fallback["fallbacks"] == [
+            "entity_string",
+            "triple_entity_bonus",
+            "summary_incomplete",
+        ]
+        assert fallback["chunks"] == [0, 1]
         assert ans[0]["prompt"].count("猫猫") == 1
         assert qa.judge(ans, g, lambda _, fn: fn("yes"))[0]["recall"] == 1
     seg["parents"]["source"] = "wrong"
@@ -199,17 +232,10 @@ def test_pair(tmp_path):
         replay(source, seg)
 
 
-def test_association():
-    r = dict(
-        oid="o1",
-        session_time="2023/01/01",
-        chunk_id=0,
-        evidence=[dict(id="a", span=[0, 3]), dict(id="b", span=[6, 9])],
-    )
-    events = dict(memberships=[dict(chunk=0, event=str(a), span=[a, a + 3]) for a in (0, 3, 6)])
-    paths = memory.paths_for(r, events)
-    assert [p["session_id"] for p in paths] == ["0", "6"]
-    assert all(p["partial_support"] for p in paths)
+def test_multiple_sources():
+    paths = [
+        dict(oid=str(i), timestamp="2023/01/01", chunk_id=i, session_id=str(i)) for i in (0, 3, 6)
+    ]
     from query.triple_reranker import TripleReranker
 
     ranker = TripleReranker(memory.native_config(cfg))
@@ -226,7 +252,7 @@ def test_association():
     scores = {"0": 0.8, "6": 0.3}
     ranker._apply_cognirank(base, scores, "2023/01/05")
     ranked = qa.rank(ranker, [t], {("A", "B", "met"): dict(paths=paths * 2)}, scores, "2023/01/05")
-    assert len(ranked[0]["paths"]) == 2
+    assert len(ranked[0]["paths"]) == 3
     assert ranked[0]["reranked_score"] == pytest.approx(base[0]["reranked_score"])
 
 
@@ -296,3 +322,66 @@ def test_first_event_guard(peak):
         if mode == "S":
             assert r["bounds"][1] == peak
         assert r["refined"][1] == 64
+
+
+def test_native_pairing_survives_event_boundaries():
+    from prompt.summary_prompt import SUMMARY_PROMPT
+
+    turns = [
+        dict(speaker="Lin", text=text, dia_id=f"D1:{i + 1}")
+        for i, text in enumerate(["first", "second", 'a "quoted" word', "four", "five", "six"])
+    ]
+    src, _, _ = prepare(dict(conversation=dict(session_1=turns), qa=[]), "c0")
+    source = dict(id=sha(src), data=src)
+    session = src["sessions"][0]
+    start, end = session["turns"][2]["span"]
+
+    def split(cut, whole=True):
+        row = dict(sid="D1", text_hash=session["text_hash"], bounds=[0, cut, len(session["text"])])
+        return replay(
+            source, dict(parents=dict(source=source["id"]), data=[row]), whole_messages=whole
+        )
+
+    baseline = memory.chunk_sessions(
+        src, memory.session_documents(src, replay(source), original=True)
+    )
+    assert [c["dia_ids"] for c in baseline["chunks"]] == [
+        ["D1:1", "D1:2"],
+        ["D1:3", "D1:4"],
+        ["D1:5", "D1:6"],
+    ]
+    assert baseline["session_ids"] == ["D1"]
+    events = split(end)
+    docs = memory.session_documents(src, events)
+    prompts = []
+
+    def generate(prompt, validate):
+        prompts.append(prompt)
+        return validate(json.dumps(dict(keys="k", context=dict(theme_1="t", summary_1="s"))))
+
+    summaries = memory.summarize(docs, generate)
+    assert len(prompts) == 2
+    assert all(d["context"] in p for d, p in zip(docs, prompts))
+    assert prompts[0].startswith(SUMMARY_PROMPT[:20])
+    assert 'a "quoted" word' in prompts[0] and "four" not in docs[0]["context"]
+    corpus = memory.chunk_sessions(src, docs)
+    chunks = corpus["chunks"]
+    assert [c["dia_ids"] for c in chunks] == [c["dia_ids"] for c in baseline["chunks"]]
+    assert chunks[1]["text"] == 'Lin: a "quoted" word\nLin: four'
+    assert [c["chunk_id"] for c in chunks] == [0, 1, 2]
+    a, b = [s["session_id"] for s in summaries]
+    assert [c["event_ids"] for c in chunks] == [[a], [a, b], [b]]
+    assert all(c["session_id"] == "D1" for c in chunks)
+    prompts.clear()
+    memory.extract(corpus, lambda prompt, parse: (prompts.append(prompt), parse("##END##"))[1])
+    for c, prompt in zip(chunks, prompts, strict=True):
+        assert json.dumps({k: c[k] for k in ["text", "session_time", "session_id"]}) in prompt
+
+    shared = memory.chunk_sessions(src, memory.session_documents(src, split(start + 1)))["chunks"]
+    assert shared[1]["dia_ids"] == ["D1:3", "D1:4"]
+    assert [len(c["event_ids"]) for c in shared] == [1, 2, 1]
+    assert [c["text"] for c in shared] == [c["text"] for c in chunks]
+    with pytest.raises(ValueError, match="missing or duplicate message"):
+        memory.chunk_sessions(src, docs[:1])
+    with pytest.raises(ValueError, match="complete event messages"):
+        memory.session_documents(src, split(start + 1, False))

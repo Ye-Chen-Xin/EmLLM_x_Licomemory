@@ -10,5 +10,5 @@
 ## 运行选择与差异
 
 * EM em_llm/utils/greedy_search.py:100–113 用下一个 token 作标签，em_llm.py:65–100 捕获旋转前 K。context_manager.py:794–808 仅 perhead 时展开 GQA；907–923 非 refinement 分支先写入再取统计，首块不同。主线使用目标 token 的坐标、第一位 null、float32 NLL 与共享 refinement 阈值。官方在预测位置保存 divide，移植在目标位置切分，存在一位坐标区别。窗口位置从零重算，保留上一执行块末尾预测，超长区间按 128 token 强制切分。该后处理没有复现原生缓存淘汰。固定图对照见 em_native.log。
-* LiCoMemory config/Memory.yaml:67 的 enable_CogniRank 为 false。为满足 v4，两个实验显式打开，E-native 保持原状。原摘要更新的 ADDITION_PROMPT 含未转义 JSON 花括号，改用只替换 summary 与 text 的方式。抽取继续使用原版元组解析，增加 JSON 引文封装。实体、关系走原版去重，关系保留每次出现的实际 Session 日期。按关系名扩展 MultiDiGraph 并沿用上游候选计算，见 native_candidates.py。CogniRank 保留候选粒度中位数，最高合法路径决定事实顺序，块按来源先后列出，保留首次命中去重。
-* dataset/locomo.py:151–181 对缺失答案补 Context insufficient to answer。项目保留原始空值并单列。原 Judge 采用子串判断，扩展严格校验。当前未证实与论文表格同口径。
+* LiCoMemory config/Memory.yaml:67 的 enable_CogniRank 为 false。当前可选加权重排或论文调和平均。批量模式每个最终事件独立生成一次摘要。每个原始 Session 内用 LiCoMemory 的 LoCoMo 规则切块，再按原版元组格式抽取实体关系。同一对话两组共用已校验的抽取结果。含有该块任一消息的事件均可索引该块以及其中的实体和关系。实体、关系走原版去重，关系保留每次出现的实际 Session 日期。按关系名扩展 MultiDiGraph 并沿用上游候选计算，见 native_candidates.py。CogniRank 保留候选粒度中位数，最高合法路径决定事实顺序，块按来源先后列出，保留首次命中去重。
+* dataset/locomo.py:151–181 对缺失答案补 Context insufficient to answer。项目保留原始数据，仅在判分阶段统一替换第 5 类参考答案。原 Judge 采用子串判断，扩展严格校验。当前未证实与论文表格同口径。

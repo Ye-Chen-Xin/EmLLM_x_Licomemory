@@ -69,11 +69,8 @@ def group_name(method, window_size):
     return f"{base}-w{window_size}" if window_size else base
 
 
-def publish(
-    output,
-    source,
+def post_config(
     segments,
-    result,
     *,
     method="v1",
     window_size=0,
@@ -163,7 +160,11 @@ def publish(
                 decision="nearest to adjusted total / 3; 10 joins, 5 shares B, 0 uses original A/C majority",
                 sample_source=sample_source,
             )
-    cfg = dict(old, segment=dict(old["segment"], message_postprocess=settings))
+    return dict(old, segment=dict(old["segment"], message_postprocess=settings))
+
+
+def publish(output, source, segments, result, **kwargs):
+    cfg = post_config(segments, **kwargs)
     src = output.parents[2] / "source"
     src_id = io.save(
         src, "source", source["data"], source["parents"], source["config"], resume=True
@@ -207,7 +208,8 @@ def run(args, factory=None):
         io.require((path / "_SUCCESS").is_file(), f"missing input {path}")
         output = dest / cid / suffix
         if not args.preview:
-            io.require(not output.exists(), f"output exists: {output}. Choose another --name")
+            if not getattr(args, "resume", False):
+                io.require(not output.exists(), f"output exists: {output}. Choose another --name")
             current = output
             while current != args.root:
                 io.require(not current.is_symlink(), f"refusing symlink in output: {current}")
@@ -293,7 +295,25 @@ def run(args, factory=None):
                 saved_settings["seed"] == seed and saved_settings["temperature"] == temperature,
                 "reuse requires matching V6 seed and temperature",
             )
-        else:
+        if getattr(args, "resume", False) and output.exists():
+            saved = io.load(output, "segments")
+            expected = post_config(
+                segments,
+                method=method,
+                window_size=window_size,
+                temperature=temperature,
+                seed=seed,
+                sample_source=previous["id"] if reuse else None,
+            )
+            io.require(
+                saved["parents"] == {"source": source["id"], "segments": segments["id"]}
+                and saved["config"] == expected,
+                f"stale postprocessing output: {output}",
+            )
+            replay(source, saved)
+            print(f"cache hit {output}")
+            continue
+        if not reuse:
             if judge is None:
                 judge = factory(cfg)
                 identity = cfg["profiles"]["segment"]
@@ -326,8 +346,12 @@ def parse_args(argv=None):
     methods = ("v1", *TRANSITION_PROMPTS, *V5_METHODS, *V6_METHODS)
     parser.add_argument("--config", type=Path, default=Path("configs/server.yaml"))
     parser.add_argument("--root", type=Path, default=Path("artifacts"))
-    parser.add_argument("--version", help="Input group relative to --root, defaults to config output")
-    parser.add_argument("--model", choices=MODELS, help="Defaults to the configured segment profile")
+    parser.add_argument(
+        "--version", help="Input group relative to --root, defaults to config output"
+    )
+    parser.add_argument(
+        "--model", choices=MODELS, help="Defaults to the configured segment profile"
+    )
     parser.add_argument("--mode", choices=("S", "SM", "SC", "SMC", "SMC_RATIO"), default="SM")
     parser.add_argument("--conversation", default="c0", help="c0 through c9, or all for LoCoMo10")
     parser.add_argument(
@@ -356,6 +380,7 @@ def parse_args(argv=None):
         action="store_true",
         help="rescore matching V6 samples with v6.1 without model inference",
     )
+    parser.add_argument("--resume", action="store_true", help="reuse verified matching results")
     parser.add_argument("--name", help="write under post-NAME in the same version")
     parser.add_argument(
         "--preview",

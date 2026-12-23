@@ -76,10 +76,11 @@ segment:
 memory:
   summary: gpt
   extraction: gpt
-  association: evidence
-  original_chunks: true
+  enable_concurrent: true
+  max_concurrent: 16
+  local_batch_size: 4
   embedding: BAAI/bge-m3
-  ranking: upstream_with_valid_provenance
+  ranking: weighted  # weighted (default) or paper (harmonic mean)
 qa:
   query: gpt
   answer: gpt

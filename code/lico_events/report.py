@@ -6,13 +6,15 @@ from pathlib import Path
 from .common import load, require, write
 
 
-def report(paths, out):
+def report(paths, out, facts_path=None):
     require(paths, "--runs required")
     data = []
     stats = []
+    roots = []
     for p in paths:
         root = Path(p)
         m = load(root / "judge" if (root / "judge").exists() else root, "judges")
+        roots.append(root.parent if root.name in ("judge", "judge-paper") else root)
         rows = m["data"]
         if data:
             require(
@@ -48,7 +50,11 @@ def report(paths, out):
         return "<pre>" + html.escape(json.dumps(x, ensure_ascii=False, indent=2)) + "</pre>"
 
     page += show(stats)
-    page += "<section>" + "".join(details(Path(p), show) for p in paths) + "</section>"
+    facts = None
+    if facts_path and (Path(facts_path) / "_SUCCESS").exists():
+        facts = load(facts_path, "facts")
+        page += "<details><summary>实体关系抽取结果</summary>" + show(facts["data"]) + "</details>"
+    page += "<section>" + "".join(details(root, show, facts) for root in roots) + "</section>"
     for pair in zip(*data):
         page += (
             "<details><summary>"
@@ -80,7 +86,7 @@ def chart(row):
     return svg + "</svg>"
 
 
-def details(root, show):
+def details(root, show, facts=None):
     from collections import defaultdict
 
     page = "<h2>" + html.escape(str(root)) + "</h2>"
@@ -111,7 +117,12 @@ def details(root, show):
             content = [
                 {k: r[k] for k in ("src", "tgt", "relation", "paths")} for r in content["rels"]
             ]
-            content = dict(paths=content, evidence=obj["data"]["facts"])
+            if "facts" in obj["data"]:  # Older standalone graphs embedded the extraction.
+                content = dict(paths=content, facts=obj["data"]["facts"])
+            else:
+                if facts is not None:
+                    require(obj["parents"]["facts"] == facts["id"], "wrong report facts")
+                content = dict(paths=content, facts_id=obj["parents"]["facts"])
         page += "<details><summary>" + name + "</summary>" + show(content) + "</details>"
         if name == "events" and "segments" in obj["parents"]:
             base = root.parent.parent / "segment" / root.parent.name

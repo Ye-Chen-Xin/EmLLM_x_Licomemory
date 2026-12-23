@@ -683,6 +683,12 @@ def test_default_greedy_cli(tmp_path):
     assert meta["samples"] == 1 and meta["temperature"] is None and meta["seed"] is None
     (decision,) = result["data"][0]["message_postprocess"]["decisions"]
     assert decision["turns"] == [1, 6] and decision["scores"] == [5]
+    args.resume = True
+    run(args, lambda _: pytest.fail("resume should not load weights"))
+    args.name = "messages-v6-greedy-w2"
+    args.window_size = 3
+    with pytest.raises(ValueError, match="stale postprocessing"):
+        run(args, lambda _: pytest.fail("mismatched window should fail"))
 
 
 def test_v6_cli_browser(tmp_path, capsys):
@@ -856,3 +862,39 @@ def test_v6_greedy_ties_and_edges():
     for allowed in ("13", "14"):
         assert v6_greedy_decision({"binary": {"yes": 1, "no": 1}}, allowed)["answer"] == "1"
         assert v6_greedy_decision({"binary": {"yes": 0, "no": 1}}, allowed)["answer"] == allowed[-1]
+
+
+def test_replay_cli_uses_refined_parent_and_retains_overlap(tmp_path):
+    import subprocess
+    import sys
+
+    from scripts.postprocess_messages import parse_args
+
+    s, r = fixture("ABCDEFG", [16])
+    args = parse_args(["--root", str(tmp_path)])
+    base = tmp_path / args.version / "c0"
+    mode = "segment/llama3_8b_inst/SM"
+    sid = io.save(base / "source", "source", {"sessions": [s], "chunks": [], "hard": []}, {}, {})
+    cfg = {"mode": "SM", "profiles": {"segment": {"id": "fixture"}}, "segment": {}}
+    raw = io.save(base / mode, "segments", [r], {"source": sid}, cfg)
+    run(args, lambda _: lambda messages: fixed_v6(5))
+    refined = base.parent / "post-messages-v6-greedy-w2/c0" / mode
+    target = tmp_path / "events"
+    subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "lico_events",
+            "replay",
+            "--source",
+            base / "source",
+            "--segments",
+            refined,
+            "--out",
+            target,
+        ],
+        check=True,
+    )
+    events = io.load(target, "events")
+    assert events["parents"]["segments"] == io.load(refined)["id"] != raw
+    assert [e["dia_ids"] for e in events["data"]["events"]] == [list("ABCD"), list("DEFG")]

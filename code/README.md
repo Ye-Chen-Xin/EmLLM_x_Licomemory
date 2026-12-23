@@ -51,7 +51,6 @@ ln -s /实际路径/bge-m3 models/BAAI/bge-m3
 
 ```bash
 CUDA_VISIBLE_DEVICES=0 CID=c0 bash scripts/pilot.sh
-CID=c0 bash scripts/replay_only.sh
 CUDA_VISIBLE_DEVICES=0 python -m scripts.postprocess_messages
 python -m scripts.view_segments --compare --session D1
 # 需要另一个分割器时，先接入对应目录
@@ -60,7 +59,7 @@ CUDA_VISIBLE_DEVICES=0 PROFILE=llama31_8b_inst bash scripts/pilot.sh
 GPUS=0,1 COUNT=2 bash scripts/segment_all.sh
 ```
 
-c0 为数组下标 0。pilot 依次准备 source、questions、gold，按配置的 `segment.modes` 分割（默认 SM）并重放 E0 和 E1-M。单独运行 `scripts.postprocess_messages` 按 `postprocess` 设置做单次 Greedy 评分，默认每侧 2 条。更换 YAML 时，给后处理传入同一个 `--config`。每个阶段接受 --config、--conversation、--out、--resume、--dry-run。脚本用 CONFIG、CID、PROFILE 选择输入。dry-run 只打印调用路径。以下为已有 Qwen 固定块 SC 结果的回放示例。
+c0 为数组下标 0。pilot 依次准备 source、questions、gold，按配置的 `segment.modes` 分割（默认 SM）。此时没有切 LiCoMemory 文本块。单独运行 `scripts.postprocess_messages` 按 `postprocess` 设置做单次 Greedy 评分，默认每侧 2 条。更换 YAML 时，给后处理传入同一个 `--config`。每个阶段接受 --config、--conversation、--out、--resume、--dry-run。脚本用 CONFIG、CID、PROFILE 选择输入。dry-run 只打印调用路径。以下为已有 Qwen 固定块 SC 结果的回放示例。
 
 ```bash
 R=artifacts/v3.0.0/c0
@@ -71,17 +70,16 @@ python -m lico_events replay --source "$R/source" --segments "$R/segment/q25_7b_
 
 ## 记忆和评测
 
-默认 GPT 名称是未验证占位，所有联网生成均关闭。memory.summary 和 memory.extraction 可以独立填本地 profile。查询解析、回答和 Judge 按 qa 的三个配置执行。run_pair 先共享一次原始 Chunk 抽取，再分别执行两组摘要、构图、查询、评价。构图和查询都要接入同一 BGE-M3。脚本使用现有 E0/E1-M 重放结果。
+[下游参数与原版对照](docs/licomemory.md) · [Prompt 全文](docs/licomemory_prompts.md)
+
+有 SM 分割结果后，在 code/ 下运行。下游会执行消息后处理或校验已有缓存，按完整消息生成事件，保留共享消息。每个最终事件生成一份摘要。LiCoMemory 在原始 Session 内按顺序每两条发言切成一块，每块抽取一次实体和关系。两组在抽取前检查同一份 `output/<对话编号>/facts/manifest.json`，完整且匹配时直接复用。跨事件块中的实体和关系同时关联这些事件，各组单独建图。已有原始 SM 回放不会被覆盖。
 
 ```bash
-bash scripts/run_pair.sh --dry-run
-# 只使用本地路由或完整响应缓存时
-bash scripts/run_pair.sh --offline
-bash scripts/report.sh
-python -m lico_events demo --offline --runs artifacts/v-default/c0/E0 artifacts/v-default/c0/llama3_8b_inst/E1-M --out artifacts/v-default/c0/demo
+CID=c0 bash scripts/downstream.sh --events-only --offline
+CID=c0 bash scripts/downstream.sh --dry-run
 ```
 
-云端会发送相关原文或评价内容。获授权后才可填写已核实的 GPT profile id、verified=true、usd_per_million=[输入价,输出价]、runtime.allow_paid_api=true、正数 max_requests 和 max_usd，使用环境变量 OPENAI_API_KEY，再显式执行 bash scripts/run_pair.sh --allow-paid。每次尝试都在 output/billing 下预留请求数及估算费用，按提示字节数加 256 与最大生成长度估算，无法保证服务商账单。未实现付费全量自动调度。Judge 使用原 rubric、low、128，严格 yes/no，异常或截断重试一次后中止；修复后用 --resume。无参考答案的题保留并标 no_reference，不计入准确率。Recall 按最终 Prompt 所含完整 Chunk 的 dia_id 计算，缺少 evidence 时为空。F1 为大小写归一的词重叠。metrics.json 及 index.html 展示逐组、逐类别和逐题结果。
+默认抽取和摘要采用本地 Llama 3 8B Instruct，向量采用 BGE-M3，查询和回答使用 GPT-4o-mini，判分使用 Llama-3.1-70B-Instruct-Turbo。云端会发送原文或评价内容，默认关闭。启用前需核实服务端模型 ID，配置 OPENAI_API_KEY、LLAMA_API_KEY、LLAMA_BASE_URL、各云端 profile 的 verified 和 usd_per_million、runtime.allow_paid_api、max_requests 和 max_usd，并显式传 --allow-paid。脚本按 output/billing 预留请求和估算费用。判分只接受 yes 或 no。metrics.json 和 index.html 记录按类别及逐题结果。
 
 ## 验证边界
 

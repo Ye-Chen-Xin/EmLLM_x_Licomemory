@@ -25,7 +25,11 @@ profiles:
   llama31_8b_inst: {id: meta-llama/Llama-3.1-8B-Instruct, revision: resolve_and_lock}
   llama32_3b_inst: {id: meta-llama/Llama-3.2-3B-Instruct, revision: resolve_and_lock}
   llama31_70b_inst: {id: meta-llama/Llama-3.1-70B-Instruct, revision: resolve_and_lock, parallelism: layer_shard}
-  gpt: {id: gpt-6.2-sol, backend: cloud, api_key_env: OPENAI_API_KEY}
+  # Paper §4.1 and Table 4. Ordinary calls use base/llm.py's effective defaults.
+  memory_llama: {id: meta-llama/Meta-Llama-3-8B-Instruct, revision: resolve_and_lock, temperature: 0.1, max_tokens: 1000}
+  gpt: {id: gpt-4o-mini, backend: cloud, api_key_env: OPENAI_API_KEY, temperature: 0.1, max_tokens: 1000, token_parameter: max_tokens, timeout: 600}
+  llama_turbo: {id: Llama-3.1-70B-Instruct-Turbo, backend: cloud, api_key_env: LLAMA_API_KEY, base_url_env: LLAMA_BASE_URL, temperature: 0.1, max_tokens: 1000, token_parameter: max_tokens, timeout: 600}
+  llama_judge: {id: Llama-3.1-70B-Instruct-Turbo, backend: cloud, api_key_env: LLAMA_API_KEY, base_url_env: LLAMA_BASE_URL, temperature: 0.0, token_parameter: max_tokens, timeout: 600}
 segment:
   surprisal_threshold_gamma: 3.0
   min_block_size: 8
@@ -73,13 +77,14 @@ postprocess:
   method: v6-greedy
   window_size: 2
 memory:
-  summary: gpt
-  extraction: gpt
-  association: evidence
-  original_chunks: true
+  summary: memory_llama
+  extraction: memory_llama
+  enable_concurrent: true
+  max_concurrent: 16
+  local_batch_size: 4
   embedding: BAAI/bge-m3
-  ranking: upstream_with_valid_provenance
-qa: {query: gpt, answer: gpt, judge: gpt, judge_effort: low, judge_max_completion_tokens: 128}
+  ranking: weighted  # weighted (default) or paper (harmonic mean)
+qa: {query: gpt, answer: gpt, judge: llama_judge, judge_max_completion_tokens: 10}
 experiments: {primary: [E0, E1-M], secondary: [E1-C, E2, E3, E4, E5, E6]}
 telemetry: {per_step: true, per_request: true, keep_upstream_raw: true, redact_secrets: true}
 models: ./models
