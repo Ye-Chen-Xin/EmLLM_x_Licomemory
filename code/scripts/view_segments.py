@@ -20,7 +20,7 @@ def main():
     parser.add_argument("--version")
     parser.add_argument("--model", type=str.lower, choices=MODELS, default="llama3-8b")
     parser.add_argument(
-        "--mode", type=str.upper, choices=["S", "SM", "SC", "SMC", "SMC_RATIO"], default="SM"
+        "--mode", type=str.upper, choices=["S", "SM", "SC", "IIS", "SMC", "SMC_RATIO"], default="SM"
     )
     parser.add_argument(
         "--baseline-model", type=str.lower, choices=MODELS, help="对照组模型，默认与 --model 相同"
@@ -35,7 +35,7 @@ def main():
     parser.add_argument(
         "--baseline-mode",
         type=str.upper,
-        choices=["S", "SM", "SC", "SMC", "SMC_RATIO"],
+        choices=["S", "SM", "SC", "IIS", "SMC", "SMC_RATIO"],
         help="对照组分割方法，默认与 --mode 相同",
     )
     args = parser.parse_args()

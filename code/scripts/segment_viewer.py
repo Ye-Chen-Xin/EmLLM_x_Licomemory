@@ -10,6 +10,7 @@ from pathlib import Path
 
 from lico_events.common import load
 from lico_events.source import message_ranges, replay
+from scripts.viewer_graph import graph_catalog, read_graph
 
 UI = Path(__file__).with_name("segment_ui")
 
@@ -133,6 +134,7 @@ def detail(path, stamp):
         turns = s["turns"]
         session["messages"] = [(*t["span"], t["dia_id"]) for t in turns]
         session["ranges"] = ranges
+        session["savedRanges"] = r.get("message_postprocess", {}).get("event_ranges") is not None
         session["counts"].update(
             messageEvents=len(ranges),
             shared=sum(left[1] > right[0] for left, right in zip(ranges, ranges[1:])),
@@ -143,13 +145,48 @@ def detail(path, stamp):
 
 
 class Viewer(BaseHTTPRequestHandler):
+    def do_POST(self):
+        if not self.path.startswith("/search/") or self.path[8:] not in self.server.graphs:
+            return self.send_error(404)
+        if self.headers.get_content_type() != "application/json":
+            return self.send_error(415)
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+            if not 0 < length <= 8192:
+                return self.send_error(400)
+            args = json.loads(self.rfile.read(length))
+            graph = read_graph(self.server.graphs[self.path[8:]])
+            result = graph.search(args["query"], args["kind"], args["k"], args["method"])
+            self.reply(json.dumps(result, allow_nan=False).encode(), "application/json")
+        except (ValueError, KeyError, TypeError, OSError, ImportError, RuntimeError) as error:
+            self.log_error("%s", error)
+            self.send_error(422, "Search unavailable")
+
     def do_GET(self):
-        assets = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
-                  "/style.css": ("style.css", "text/css")}
+        assets = {
+            "/": ("index.html", "text/html"),
+            "/app.js": ("app.js", "text/javascript"),
+            "/graph.js": ("graph.js", "text/javascript"),
+            "/style.css": ("style.css", "text/css"),
+        }
         kind = "application/json"
         if self.path in assets:
             name, kind = assets[self.path]
             body = (UI / name).read_bytes()
+        elif self.path == "/graphs":
+            self.server.graphs, rows = graph_catalog(self.server.root)
+            body = json.dumps(rows, ensure_ascii=False).encode()
+        elif self.path.startswith("/graph/"):
+            paths = self.server.graphs.get(self.path[7:])
+            if not paths:
+                return self.send_error(404)
+            try:
+                body = json.dumps(
+                    read_graph(paths).public(), ensure_ascii=False, allow_nan=False
+                ).encode()
+            except (OSError, ValueError, TypeError, KeyError, IndexError) as error:
+                self.log_error("%s", error)
+                return self.send_error(422, "Invalid graph or source")
         elif self.path == "/index":
             paths, rows = catalog(self.server.root)
             overview(paths, rows)
@@ -171,6 +208,9 @@ class Viewer(BaseHTTPRequestHandler):
         else:
             self.send_error(404)
             return
+        self.reply(body, kind)
+
+    def reply(self, body, kind):
         self.send_response(200)
         self.send_header("Content-Type", kind + "; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
@@ -186,10 +226,12 @@ def main():
     parser.add_argument("--root", type=Path, default=Path("artifacts"))
     args = parser.parse_args()
     paths, rows = catalog(args.root)
-    if not rows:
-        parser.error("没有找到已完成的分割结果，请检查 --root")
+    graphs, _ = graph_catalog(args.root)
+    if not rows and not graphs:
+        parser.error("没有找到已完成的分割结果或图谱，请检查 --root")
     with ThreadingHTTPServer(("127.0.0.1", args.port), Viewer) as server:
         server.paths = paths
+        server.graphs = graphs
         server.root = args.root
         print(f"http://127.0.0.1:{server.server_port}  ·  {len(rows)} 份结果", flush=True)
         server.serve_forever()

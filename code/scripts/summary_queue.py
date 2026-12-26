@@ -27,6 +27,10 @@ GPUS = (5, 7)
 
 def paths(root, group, cid):
     source = root / cid / "source"
+    if group == "eventlens-v6-dp":
+        io.require(root.name == group, "wrong EventLens root")
+        dest = root / cid
+        return source, dest / "segment" / PROFILE / "V6-DP", dest / PROFILE / "licomemory"
     if group == "original":
         return source, None, root / cid / "E0"
     version = root.parents[2]

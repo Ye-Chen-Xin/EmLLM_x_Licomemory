@@ -40,7 +40,7 @@ def resume_code(stage, out, files, current):
     }
     paths = [out]
     if stage == "segment":
-        paths = [out / mode for mode in ("S", "SM", "SC")]
+        paths = [out / mode for mode in ("S", "SM", "SC", "IIS")]
     elif stage == "prepare":
         paths = [out / "source"]
     for path in paths:
@@ -94,6 +94,8 @@ def run(a, cfg, out, *, summary_generator=None, extraction_generator=None):
         name: io.filehash(Path("lico_events") / (name + ".py"))
         for name in components[stage] + ["__main__", "common"]
     }
+    if stage != "segment" or "IIS" not in (a.modes or cfg["segment"]["modes"]):
+        files = pinned_code(files, "pre_iis")
     # Chunk retries and the shared model instance only change extraction.
     if stage != "extract":
         files = pinned_code(files, "pre_extraction_retry")
@@ -309,9 +311,14 @@ def run(a, cfg, out, *, summary_generator=None, extraction_generator=None):
             params["kv_offload"] = False
         modes = a.modes or params["modes"]
         require(
-            modes and set(modes) <= {"S", "SM", "SC", "SMC", "SMC_RATIO"},
+            modes and set(modes) <= {"S", "SM", "SC", "IIS", "SMC", "SMC_RATIO"},
             "unknown segmentation mode",
         )
+        if "IIS" in modes:
+            params["mode_overrides"] = dict(
+                params.get("mode_overrides", {}),
+                IIS={"similarity_refinement": True, "similarity_metric": "intra_inter_sim"},
+            )
         sessions = out / "sessions"
         joint_modes = [m for m in ("SMC", "SMC_RATIO") if m in modes]
         if joint_modes:
@@ -647,7 +654,7 @@ def main():
         action="store_true",
         help="replay: include an internally split message in both events",
     )
-    parser.add_argument("--modes", nargs="+", choices=["S", "SM", "SC", "SMC", "SMC_RATIO"])
+    parser.add_argument("--modes", nargs="+", choices=["S", "SM", "SC", "IIS", "SMC", "SMC_RATIO"])
     parser.add_argument("--alpha", type=float)
     parser.add_argument("--epsilon", type=float)
     parser.add_argument("--runs", nargs="+")

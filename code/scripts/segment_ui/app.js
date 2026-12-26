@@ -69,11 +69,12 @@ function pick(side,i){
 async function render(unlinked=false){
   const seq=++epoch;
   const dual=page==="compare";
-  for(const tab of ["single","compare","versions"]) $(tab).classList.toggle("on",tab===page);
+  for(const tab of ["single","compare","versions","graphs"]) $(tab).classList.toggle("on",tab===page);
   $("links").hidden=!dual;
-  $("choices").hidden=page==="versions";
+  $("choices").hidden=page==="versions" || page==="graphs";
   $("content").innerHTML="";
   $("status").textContent="";
+  if(page==="graphs") return showGraphs($("content"),sides[0]);
   if(page==="versions") return overview();
   const active=sides.slice(0,dual?2:1);
   const picks=active.map(pick);
@@ -258,8 +259,9 @@ function matches(session,p){
   return moves && moves.some(n=>direction==="left"?n<0:direction==="right"?n>0:n===0);
 }
 
-function linkPanes(container){
-  const panes=container.querySelectorAll(".text");
+function linkPanes(container,proportional){
+  const panes=container.querySelectorAll(".scroll");
+  const autoScroll=[null,null];
   const cursor=document.createElement("div");
   cursor.className="mirror-pointer";
   cursor.hidden=true;
@@ -269,7 +271,13 @@ function linkPanes(container){
   panes.forEach((pane,i)=>{
     const peer=panes[1-i];
     pane.onscroll=()=>{
-      if(peer.scrollTop!==pane.scrollTop) peer.scrollTop=pane.scrollTop;
+      if(autoScroll[i]===pane.scrollTop) return;
+      const fraction=pane.scrollTop/Math.max(1,pane.scrollHeight-pane.clientHeight);
+      const y=proportional?Math.round(fraction*(peer.scrollHeight-peer.clientHeight)):pane.scrollTop;
+      if(y!==peer.scrollTop){
+        peer.scrollTop=y;
+        autoScroll[1-i]=peer.scrollTop;
+      }
     };
     pane.addEventListener("pointermove",e=>{
       if(e.pointerType==="touch") return;
@@ -286,27 +294,37 @@ function linkPanes(container){
   });
 }
 
-function messagePreview(groups){
-  function preview(s){
-    const chars=Array.from(s.text);
-    const messages=s.messages.map(([a,z,id],i)=>({
-      text:esc(chars.slice(a,z).join("")),id:esc(id??("M"+(i+1)))
-    }));
-    const events=s.ranges.map(([start,end],i)=>{
-      const lines=messages.slice(start,end).map((m,j)=>{
-        const index=start+j;
-        const shared=(i>0 && index<s.ranges[i-1][1]) ||
-          (i+1<s.ranges.length && index>=s.ranges[i+1][0]);
-        return `<div class="message${shared?" shared":""}"><small>${m.id}${shared?" · 共享":""}</small><span>${m.text}</span></div>`;
-      }).join("");
-      return `<div class="event"><strong>事件 ${i+1}</strong> · ${end-start} 条消息${lines}</div>`;
+function eventTranscript(s,tag){
+  const chars=Array.from(s.text);
+  if(!wholeMessages && !s.savedRanges){
+    const bounds=chars.length?[0,...s.cuts,chars.length]:[0];
+    const events=bounds.slice(1).map((end,i)=>{
+      const start=bounds[i];
+      return `<div class="event"><strong>事件 ${i+1}</strong> · 字符 [${start}, ${end})<div class="message"><span>${esc(chars.slice(start,end).join(""))}</span></div></div>`;
     }).join("");
-    return `<h3>${esc(s.sid)} · ${s.ranges.length} 个事件 · ${s.counts.shared} 条共享消息</h3>${events}`;
+    return `<h3>${badge(tag)} ${esc(s.sid)} · ${s.counts.events} 个事件 · 原始切分</h3>${events}`;
   }
-  return `<div class="pad"><small>消息内多个切点合并为一次分割，<mark>共享消息</mark>完整显示在相邻事件中。消息间的切点不产生重叠。下方保留原始切点。</small></div>
-    <div class="preview${groups.length===2?" split":""}">${groups.map((group,i)=>
-      `<div><div class="pad">${badge(i?"b":"a")} ${esc(sides[i].version)} · ${esc(sides[i].mode)} · ${esc(sides[i].cid)}</div>
-       <div class="scroll">${group.map(preview).join("")}</div></div>`).join("")}</div>`;
+  const messages=s.messages.map(([a,z,id],i)=>({
+    text:esc(chars.slice(a,z).join("")),id:esc(id??("M"+(i+1)))
+  }));
+  const events=s.ranges.map(([start,end],i)=>{
+    const lines=messages.slice(start,end).map((m,j)=>{
+      const index=start+j;
+      const shared=(i>0 && index<s.ranges[i-1][1]) ||
+        (i+1<s.ranges.length && index>=s.ranges[i+1][0]);
+      return `<div class="message${shared?" shared":""}"><small>${m.id}${shared?" · 共享":""}</small><span>${m.text}</span></div>`;
+    }).join("");
+    return `<div class="event"><strong>事件 ${i+1}</strong> · ${end-start} 条消息${lines}</div>`;
+  }).join("");
+  return `<h3>${badge(tag)} ${esc(s.sid)} · ${s.ranges.length} 个事件 · ${s.counts.shared} 条共享消息${s.savedRanges?" · 已后处理":""}</h3>${events}`;
+}
+
+function paneControl(i){
+  const events=!!sides[i].events;
+  return `<div class="pane-control">${badge(i?"b":"a")}<div class="switch">
+    <button data-view="${i}" value="cuts" aria-pressed="${!events}" class="${events?"":"on"}">切点</button>
+    <button data-view="${i}" value="events" aria-pressed="${events}" class="${events?"on":""}">分割事件</button>
+  </div></div>`;
 }
 
 function display(data){
@@ -315,8 +333,11 @@ function display(data){
   const [a,b]=visible;
   const aligned=b && sides[0].cid===sides[1].cid && a.length===b.length &&
     a.every((s,i)=>s.sid===b[i].sid && s.text===b[i].text);
-  const merged=aligned&&!split;
-  const linked=aligned && split && $("sync").checked;
+  const hasEvents=selected.some((_,i)=>sides[i].events);
+  const showShared=hasEvents && (wholeMessages || selected.some(group=>group.some(s=>s.savedRanges)));
+  const allEvents=selected.every((_,i)=>sides[i].events);
+  const merged=aligned && !split && !hasEvents;
+  const linked=aligned && !merged && $("sync").checked;
   const count=arr=>arr.reduce((n,s)=>n+s.cuts.length,0);
   let legend=badge("a")+" "+count(a);
   if(aligned){
@@ -326,16 +347,23 @@ function display(data){
     },0);
     legend=badge("a")+" 独有 "+(count(a)-same)+"　"+badge("b")+" 独有 "+(count(b)-same)+"　"+badge("ab")+" 共同 "+same;
   }else if(b) legend+="　"+badge("b")+" "+count(b)+"　原文或范围不同，分别显示";
-  const panes=(merged?[a]:visible).map((group,i)=>
-    '<div class="scroll text">'+group.map((s,j)=>transcript(s,i?"b":"a",j,aligned?visible[1-i][j]:null,merged,linked)).join("")+"</div>").join("");
-  const viewer=card(wholeMessages?"事件回放":linked?"原文切点 · 滚动与指针同步":"原文切点",
-    `<div class="row"><label><input type="checkbox" id="wholeMessages" ${wholeMessages?"checked":""}> 按完整消息回放</label>
-    ${aligned?`<button id="layout">${split?"叠加显示":"并排显示"}原文</button>`:""}</div>`,
-    `${wholeMessages?messagePreview(selected):""}<div class="pad">
-      <div class="offsets" role="group" aria-label="按偏移方向筛选">${Object.entries(directions).map(([key,name])=>
-        `<button value="${key}" aria-pressed="${direction===key}">${name}</button>`).join("")}</div>
-      <div class="row"><span>${legend}</span><small>${visible.some(count)?"点击轨道定位，悬停查看偏移量":"当前范围无匹配切点"}</small></div>
-      <small>按各组相对初始切点的 token 偏移筛选。上方计数随筛选变化，数据统计保留全部切点。</small>
+  const panes=(merged?[a]:visible).map((group,i)=>{
+    const tag=i?"b":"a";
+    const events=sides[i].events;
+    const body=group.map((s,j)=>events?eventTranscript(s,tag):
+      transcript(s,tag,j,aligned?visible[1-i][j]:null,merged,linked&&!hasEvents)).join("");
+    return `<div class="scroll ${events?"event-pane":"text"}">${body}</div>`;
+  }).join("");
+  const controls=`<div class="row"><label><input type="checkbox" id="wholeMessages" ${wholeMessages?"checked":""}> 按完整消息回放</label>
+    ${aligned? `<button id="layout">${merged?"并排显示":"叠加显示切点"}</button>`:""}</div>`;
+  const filters=`<div class="offsets" role="group" aria-label="按偏移方向筛选">${Object.entries(directions).map(([key,name])=>
+      `<button value="${key}" aria-pressed="${direction===key}">${name}</button>`).join("")}</div>
+      <div class="row"><span>${legend}</span><small>${visible.some(count)?"点击轨道定位，悬停查看偏移量":"当前范围无匹配切点"}</small></div>`;
+  const viewer=card(linked?(hasEvents?"并排查看 · 按比例滚动":"原文切点 · 滚动与指针同步"):"原文与事件",controls,
+    `<div class="pad">
+      ${allEvents?"":filters}
+      <small>${showShared?"黄色表示相邻事件共享的消息。":""}${allEvents?"":"偏移筛选仅影响切点标记与图例。"}</small>
+      <div class="pane-controls">${selected.map((_,i)=>paneControl(i)).join("")}</div>
     </div>
     <div class="${!merged&&b?"split":""}">${panes}</div>`);
   const summary=card("数据统计",`<div class="row">
@@ -343,8 +371,17 @@ function display(data){
     <select id="basis" aria-label="判优依据"><option value="rate">按占比</option><option value="count">按次数</option></select>
     </div>`,'<div id="metrics" style="overflow:auto"></div>');
   $("content").innerHTML='<div class="grid">'+viewer+summary+"</div><div id='params'>"+params(data)+"</div>";
-  $("wholeMessages").onchange=e=>{wholeMessages=e.target.checked;display(data);};
-  if(linked) linkPanes(document.querySelector(".split:not(.preview)"));
+  $("wholeMessages").onchange=e=>{
+    wholeMessages=e.target.checked;
+    if(wholeMessages && !hasEvents) selected.forEach((_,i)=>sides[i].events=true);
+    display(data);
+  };
+  document.querySelectorAll("[data-view]").forEach(button=>button.onclick=()=>{
+    sides[Number(button.getAttribute("data-view"))].events=button.value==="events";
+    if(hasEvents) split=true;
+    display(data);
+  });
+  if(linked) linkPanes(document.querySelector(".split"),hasEvents);
   function updateStats(){
     renderStats(data,selected);
   }
@@ -358,7 +395,11 @@ function display(data){
   $("basis").value=basis;
   $("scope").onchange=e=>{scope=e.target.value;updateStats();};
   $("basis").onchange=e=>{basis=e.target.value;updateStats();};
-  if(aligned) $("layout").onclick=()=>{split=!split;display(data);};
+  if(aligned) $("layout").onclick=()=>{
+    if(hasEvents) sides.forEach(s=>s.events=false);
+    split=merged;
+    display(data);
+  };
   if(b) $("params").onchange=e=>{differences=e.target.checked;$("params").innerHTML=params(data);};
 }
 
@@ -436,7 +477,7 @@ function handleAction(e){
   }
   if(key){
     const row=rows.find(r=>r.key===key);
-    sides[side]={...row,sid:sides[side].sid};
+    sides[side]={...row,sid:sides[side].sid,events:sides[side].events};
     $("sync").checked=false;
     page="compare";
     render();
@@ -445,9 +486,12 @@ function handleAction(e){
 async function start(){
   try{
     rows=await get("/index");
-    if(!rows.length) throw Error("暂无已完成的分割结果，请稍后刷新。");
+    if(!rows.length){
+      page="graphs";
+      for(const id of ["single","compare","versions"]) $(id).disabled=true;
+    }
     $("total").textContent=unique(rows.map(r=>r.version)).length+" 个版本　 /　 "+rows.filter(r=>!r.alias).length+" 份结果";
-    for(const tab of ["single","compare","versions"]) $(tab).onclick=()=>{page=tab;render();};
+    for(const tab of ["single","compare","versions","graphs"]) $(tab).onclick=()=>{page=tab;render();};
     $("sync").onchange=()=>render();
     $("swap").onclick=()=>{sides.reverse();render();};
     render();

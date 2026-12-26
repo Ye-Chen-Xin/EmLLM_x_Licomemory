@@ -6,11 +6,11 @@
 
 | 板块 | 快速跳转 |
 |---|---|
-| [项目结构](#项目结构) | 源码、配置、示例数据与测试目录 |
+| [项目结构](#项目结构) | 源码、配置、本地数据与测试目录 |
 | [功能索引](#功能索引) | [事件分割与历史检索](#事件分割与历史检索) · [消息级后处理](#消息级后处理) · [结果查看与记忆问答](#结果查看与记忆问答) |
 | [参数建议](#参数建议) | [推荐分割参数](#推荐分割参数) · [消息级后处理参数](#消息级后处理参数) · [默认配置文件](code/configs/server.yaml) |
 | [快速开始](#快速开始) | [接入本地资源](#接入本地资源) · [运行单段对话](#运行单段对话) |
-| [用浏览器查看分割结果](#用浏览器查看分割结果) | **[查看仓库自带的结果](#查看仓库自带的结果)** · [查看本地实验结果](#查看本地实验结果) · [本机与远程访问](#本机与远程访问) |
+| [用浏览器查看分割结果](#用浏览器查看分割结果) | [查看本地示例](#查看本地示例) · [查看本地实验结果](#查看本地实验结果) · [本机与远程访问](#本机与远程访问) |
 | [分割与上下文实验](#分割与上下文实验) | 分割方法与上下文策略对照 |
 | [版本管理](#版本管理) | 本地资源与 Git 忽略规则 |
 
@@ -21,7 +21,9 @@
 | [code/lico_events](code/lico_events) | 分割、事件回放、记忆构建、检索与评价 |
 | [code/configs](code/configs) | 模型、路径、运行和分割配置 |
 | [code/scripts](code/scripts) | 实验启动、结果校验、统计与切点查看 |
-| [code/examples](code/examples) | [直接在浏览器查看](#查看仓库自带的结果)完整 LoCoMo10 单次评分结果，每侧 2 条消息 |
+| [code/artifacts](code/artifacts) | 各版本的本地实验目录，仓库仅保留目录结构 |
+| [code/examples](code/examples) | 可选的[本地示例](#查看本地示例) |
+| [code/自然语言项目压缩包](code/自然语言项目压缩包) | EventLens 脚本读取的本地项目材料 |
 | [code/tests](code/tests) | 算法、缓存、模型前向与命令行测试 |
 | [code/locks](code/locks) | 环境依赖和历史缓存兼容性记录 |
 | [documents](documents) | 项目构建指南与运行所需的上游参考源码 |
@@ -40,7 +42,7 @@
 | [执行块](code/docs/features.md#执行块与增长方式) | `exc_block_size`、`n_local` |
 | [增长方式](code/docs/features.md#执行块与增长方式) | Fixed、Message(建议)、Round |
 | [硬边界](code/docs/features.md#硬边界与事件长度) | Session 隔离、跨 Session 上下文 |
-| [分割方法](code/docs/features.md#五种分割方法) | S、SM(建议)、SC、SMC(用户提出)、SMC_RATIO(用户提出) |
+| [分割方法](code/docs/features.md#分割方法) | S、SM(建议)、SC、[I/IS](code/docs/locomo_native_search.md)、SMC(用户提出)、SMC_RATIO(用户提出) |
 | [边界搜索](code/docs/features.md#原生与双向边界搜索) | 原生左搜(建议)、双向搜索、非对称搜索 |
 | [图构建](code/docs/features.md#母图与子图) | 母图、子图、Buffer |
 | [上下文策略](code/docs/features.md#上下文策略) | Reset、Local、Full、Recall(建议) |
@@ -135,7 +137,7 @@ CUDA_VISIBLE_DEVICES="" HF_HUB_OFFLINE=1 OMP_NUM_THREADS=1 python -m pytest -q
 
 ### 接入本地资源
 
-只查看[仓库自带的结果](#查看仓库自带的结果)可跳过这一步。重新分割需要自行准备原始 `locomo10.json` 和模型权重。[默认配置](code/configs/server.yaml)使用 Llama 3 8B Instruct，将下方两个源路径换成本机实际位置，仅在目标尚不存在时创建链接。
+已有[本地结果](#查看本地实验结果)时可直接启动查看器。重新分割需要自行准备原始 `locomo10.json` 和模型权重。[默认配置](code/configs/server.yaml)使用 Llama 3 8B Instruct，将下方两个源路径换成本机实际位置，仅在目标尚不存在时创建链接。
 
 ```bash
 mkdir -p data models/meta-llama
@@ -159,18 +161,16 @@ python -m scripts.view_segments --compare --session D1
 
 ## 用浏览器查看分割结果
 
-### 查看仓库自带的结果
+### 查看本地示例
 
-从仓库根目录运行以下命令。只需 Python 3.10 或更高版本的标准库，无需原始 `locomo10.json`、模型、GPU 或 Conda 环境。
+仓库只保留空目录。已有分割示例时，将对应的 `source`、`segment` 清单及完成标记按版本目录放入 `code/examples/`，再从仓库根目录启动查看器。
 
 ```bash
 cd code
 python3 -m scripts.segment_viewer --root examples --port 8765
 ```
 
-打开 [http://127.0.0.1:8765/](http://127.0.0.1:8765/)，选择“单组查看”，勾选“按完整消息回放”。[随仓库保存的结果](code/examples/v3.4.5/post-messages-v6-greedy-w2/locomo10/message/em_llm)使用 Llama 3 8B Instruct、逐消息 SM 分割、EM-LLM 检索和单次 Greedy 评分，每侧最多 2 条消息。共 10 个对话、272 个 Session、1,990 次判断、909 个事件。
-
-**分享仓库时请注意**，`source` 清单含全部对话原文，`segment` 清单含切点、模型分数和判断记录。仓库未附原始问答文件或其他实验组。
+打开 [http://127.0.0.1:8765/](http://127.0.0.1:8765/)，选择“单组查看”，勾选“按完整消息回放”。没有示例时，可先[运行单段对话](#运行单段对话)。
 
 ### 查看本地实验结果
 
@@ -212,4 +212,4 @@ ssh -N -L 8765:127.0.0.1:8765 user@server
 
 ## 版本管理
 
-本地资源可用目录或软链接接入。`code/models`、`code/data`、`code/artifacts`、`code/results` 和 `code/.envs` 已由 Git 忽略。上游目录中的 Python 数据加载器随源码保留。发布前请核对上游项目的许可及数据使用条件。
+本地资源可用目录或软链接接入。Git 忽略模型、数据集、运行结果和环境目录。`code/artifacts/` 下的 `v3.4.5`、`v3.4.6`、`v3.4.7`、`v4.4.5`、`v4.4.6`、`v4.4.7` 和 `code/自然语言项目压缩包/` 各保留一个空的 `.gitkeep`。请将实验材料放在本地，目录内的其他文件由 Git 忽略。上游目录中的 Python 数据加载器随源码保留。发布前请核对上游项目的许可及数据使用条件。

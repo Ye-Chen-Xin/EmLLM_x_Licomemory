@@ -1,5 +1,12 @@
 .envs/
-artifacts/
+# The root rules ignore local artifact symlinks. In a checkout with a
+# directory, keep just the six empty version directories.
+/artifacts
+!/artifacts/
+/artifacts/*
+!/artifacts/v[34].4.[567]/
+/artifacts/v[34].4.[567]/*
+!/artifacts/v[34].4.[567]/.gitkeep
 models/
 data/
 results/

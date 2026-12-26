@@ -371,6 +371,7 @@ def score(s, ids, offsets, blocks, lib, modes, cfg, *, event_kv=None):
         "native search has no right radius",
     )
     require(policy in ("native", "bidirectional"), "unknown search policy")
+    require("IIS" not in modes or policy == "native", "I/IS requires native search")
     require(type(radius) is int and radius >= 0, "invalid radius")
     accumulate = cfg.get("event_finalization") == "em_llm"
     if accumulate:
@@ -523,12 +524,13 @@ def score(s, ids, offsets, blocks, lib, modes, cfg, *, event_kv=None):
             else:
                 keys = torch.cat([tail[:, :, :, -offset:], k], dim=3) if offset else k
                 peak = max(peak, keys.shape[-2])
+                metric = {"SM": "modularity", "SC": "conductance", "IIS": "intra_inter_sim"}[mode]
                 new, scores = refine(
                     lib,
                     keys.float() if precision == "C" else keys,
                     [j - shift for j in points],
                     offset + shift,
-                    {"SM": "modularity", "SC": "conductance"}[mode],
+                    metric,
                     cfg["min_block_size"],
                 )
                 if accumulate:
@@ -538,7 +540,7 @@ def score(s, ids, offsets, blocks, lib, modes, cfg, *, event_kv=None):
                         cfg["min_block_size"],
                         new,
                         scores,
-                        "modularity" if mode == "SM" else "conductance",
+                        metric,
                     )
                 new = [j + shift for j in new]
             require(all(start + j >= guard for j in new), "cut in protected prefix")

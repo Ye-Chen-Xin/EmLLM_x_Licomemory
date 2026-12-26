@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>LoCoMo10 ｜ 事件分割与问答表现</title>
+<style>
+:root{--ink:#142e39;--muted:#536a74;--green:#007564;--red:#a74424;--blue:#3056a0;--line:#d9e2e3;--light:#f1f6f5;--paper:white}
+*{box-sizing:border-box}
+body{margin:0;color:var(--ink);background:#f5f7f6;font:15px/1.65 system-ui,"Noto Sans CJK SC","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+main,nav{width:min(1130px,94%);margin:auto}
+header{background:#113343;color:white}
+nav,.row{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+nav{padding:17px 0;font-size:13px}
+nav b{font-size:16px;letter-spacing:2px}
+nav span{color:#b3c9d1}nav div{display:flex;gap:22px}a{color:inherit;text-decoration:none}a:hover{text-decoration:underline}
+.intro{padding:32px 0 26px}h1,h2,h3,p{margin:0}
+h1{font-size:clamp(26px,3.6vw,38px);letter-spacing:-.025em;line-height:1.3;margin:4px 0 12px}
+.kicker{font-size:13px;font-weight:650;color:var(--green);letter-spacing:.04em}
+.intro p,.note{color:var(--muted)}.intro p{font-size:16px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.stats article,section{background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:21px 24px;min-width:0}
+.stats article{border-top:3px solid var(--green)}
+.stats article:nth-child(2){border-top-color:var(--blue)}
+.stats article:nth-child(3){border-top-color:#ae7624}
+h3{font-size:15px}.stats strong{font-size:32px;line-height:1.5;display:block}.stats small{font-size:14px;font-weight:500;color:var(--muted)}
+.note,.stats p,footer{font-size:13px;color:var(--muted);line-height:1.75}
+section{margin:20px auto;scroll-margin:14px}
+h2{font-size:21px;font-weight:700}h2 span{font-size:16px;color:var(--green);font-weight:600;margin-right:12px}
+label{font-size:13px;font-weight:600}select,button{font:inherit;color:inherit;cursor:pointer}
+select{padding:7px 9px;background:white;border:1px solid #b6c6c7;border-radius:6px;max-width:100%}
+.controls{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+.barline{margin:14px 0 4px;padding:10px 15px;background:var(--light);border-radius:6px;font-size:14px}
+.good{color:var(--green)}.bad{color:var(--red)}.blue{color:var(--blue)}
+.wrap{overflow-x:auto;margin:14px 0 10px}
+table{width:100%;border-collapse:separate;border-spacing:0;text-align:right;font-size:14px;white-space:nowrap}
+th,td{padding:8px 11px;border-bottom:1px solid #e5ebeb}
+thead th{background:var(--light);font-size:13px;color:var(--muted);font-weight:550}
+tbody th,.left{text-align:left}
+tr.emph td,tr.emph th{background:#f3f8fc;font-weight:650}
+tbody tr:hover td,tbody tr:hover th{background:#f2f8f6}
+td:first-child,th:first-child{text-align:left;position:sticky;left:0;background:white;z-index:1}
+thead th:first-child{background:var(--light)}
+tr.total th,tr.total td{font-weight:650;border-top:1px solid #b8cdca;background:#eff7f4}
+.delta{display:flex;align-items:center;justify-content:flex-end;gap:10px}
+.track{position:relative;width:clamp(90px,15vw,190px);height:11px;background:linear-gradient(90deg,transparent 49.6%,#aabbbb 49.6% 50.4%,transparent 50.4%)}
+.track i{display:block;position:absolute;height:100%;border-radius:2px}
+.delta b{min-width:58px}.best{color:var(--green);font-weight:700;background:#eef8f4}
+h3.sub{margin-top:22px}
+.budget{display:grid;grid-template-columns:1fr 1fr;gap:28px;margin:15px 0 8px}
+.budget article{min-width:0;padding:12px 16px;background:#f7faf9;border-radius:8px}
+.budget h3{font-size:14px}
+.mini{display:grid;grid-template-columns:52px 1fr 60px;gap:8px;align-items:center;font-size:13px;margin:5px 0}
+.mini i{display:block;background:currentColor;height:8px;border-radius:0 3px 3px 0}
+.mini span{background:#e6eeeb}.mini b{text-align:right}
+button{border:none;font-weight:inherit;background:transparent;padding:0}
+button:hover{color:var(--green);text-decoration:underline}
+#rank table td{font-size:13.5px}
+#rank table th,#rank table td{padding:8px}
+#rank label{display:flex;gap:6px;align-items:center}
+ol{padding-left:20px;margin:10px 0}li{margin:8px 0}
+footer{padding:0 4px 30px}footer p{margin:4px 0}
+@media(max-width:800px){
+ .stats{gap:7px}.stats article,section{padding:14px}.stats strong{font-size:25px}.stats h3,.stats p{font-size:12px}
+ .budget{gap:9px}.budget article{padding:9px}nav span{display:none}
+}
+@media(max-width:600px){
+ main,nav{width:94%}nav{padding:12px 0}nav div{gap:13px}.intro{padding:22px 2px 16px}.intro p{font-size:14px}
+ .stats,.budget{grid-template-columns:1fr}.stats article{display:grid;grid-template-columns:1fr auto;align-items:center;gap:2px 8px;border-top:1px solid var(--line);border-left:3px solid var(--green);padding:10px 13px}
+ .stats article:nth-child(2){border-left-color:var(--blue)}.stats article:nth-child(3){border-left-color:#ae7624}.stats h3{font-size:14px}
+ .stats strong{grid-column:2;grid-row:1 / 3;font-size:23px}.stats small{display:none}
+ th,td{font-size:13px;padding:7px 9px}#rank table th:first-child{white-space:normal;min-width:106px}
+ .controls{gap:7px;max-width:100%}.controls label{max-width:100%}.controls select{max-width:86%}
+ h2{font-size:18px}section{margin:12px auto}.barline{font-size:13px}
+}
+@media print{
+ @page{size:A4 landscape;margin:10mm}body{background:white;font-size:12px}nav,main{width:100%}nav div{display:none}header,nav span{color:var(--ink);background:white}
+ .intro{padding:6px 0}h1{font-size:23px}.stats article,section{padding:10px}.stats strong{font-size:21px}.wrap{overflow:visible}
+ h2{font-size:17px}.budget article{padding:6px}.mini{margin:1px 0}.track,.mini i{print-color-adjust:exact}
+ th,td,#rank table th,#rank table td{font-size:12px;padding:4px 6px}#rank{break-before:page}
+ section,.stats{break-inside:avoid}#pairs{break-inside:auto}.budget{break-inside:avoid}
+}
+</style>
+</head>
+<body>
+<header><nav><b>LoCoMo10</b><span>本地实验对比</span><div><a href="#pairs">逐题对比</a><a href="#rank">总表</a><a href="#read">解读</a></div></nav></header>
+<main>
+<div class="intro">
+<div class="kicker">ECNU-MAX</div>
+<h1>事件分割如何影响问答表现？</h1>
+<p>在下方选择两组实验，查看相同题目上的判分变化和证据召回率。</p>
+</div>
+<div class="stats" id="highlights"></div>
+<section id="pairs">
+<div class="row"><h2><span>01</span>逐题对比</h2>
+<div class="controls"><label class="blue">A　<select id="a"></select></label><label class="good">B　<select id="b"></select></label></div></div>
+<div class="barline" id="overall" aria-live="polite"></div>
+<div class="wrap"><table><thead><tr><th>题型</th><th>题数</th><th class="blue">A 准确率</th><th class="good">B 准确率</th><th>错转对</th><th>对转错</th><th>净增正确</th><th>B − A（百分点）</th></tr></thead><tbody id="diff"></tbody></table></div>
+<p class="note" id="test"></p>
+<h3 class="sub">原文长度与证据召回率</h3>
+<div class="budget" id="bars"></div>
+<p class="note">按实际检索顺序，比较前 N 条去重消息和全部消息。只计入有证据标注的题目。截取可能切开事件，未据此重新生成回答。只有原文长度受到约束，摘要与关系未计入消息数。</p>
+</section>
+<section id="rank">
+<div class="row"><h2><span>02</span>实验总表</h2><div class="controls">
+<label>模型 <select id="model"><option value="ecnu-max">ECNU-Max 主分析</option><option value="deepseek-flash">DeepSeek 历史组</option></select></label>
+<label>题型 <select id="cat"></select></label>
+<label>视图 <select id="view"><option value="quality">问答与召回</option><option value="tokens">作答用量</option><option value="layout">记忆结构</option><option value="build">建库输入输出</option><option value="graph">图谱规模</option><option value="new">新增计算量</option></select></label>
+</div></div>
+<div class="wrap"><table><thead id="head"></thead><tbody id="body"></tbody></table></div>
+<p class="note" id="detail"></p>
+</section>
+<section id="read">
+<h2><span>03</span>指标说明</h2>
+<ol>
+<li>3 系列以事件为摘要单位，原文块最多两条消息。4 系列保留原始 Session 摘要，以完整事件作为原文块。</li>
+<li>准确率使用模型判分。F1 按回答与参考答案的词项重合度逐题平均。缺少证据标注的问题只从召回统计中排除。</li>
+<li>建库生成与问答使用不同模型。完整建库用量包含已复用的历史调用，实际新增用量取决于可用缓存。</li>
+</ol></section>
+<footer><p>切换总表只影响该表。报告在本地计算，无需联网。</p></footer>
+</main>
+<script type="application/json" id="data">__DATA__</script>
+<script>
+const $=id=>document.getElementById(id);
+const data=JSON.parse($('data').textContent), models=data.models, ecnu=models['ecnu-max'];
+const n=x=>x.toLocaleString('en-US',{maximumFractionDigits:0}), pct=x=>x.toFixed(2)+'%', signed=x=>(x>0?'+':'')+x;
+const shade=x=>x>0?'good':x<0?'bad':'';
+const entries=Object.values(ecnu);
+for (const [key,title,unit] of [['acc','总准确率最高','准确率'],['tin','每题输入最少','token / 题'],['rec','完整召回最高','证据召回率']]){
+  const sign=key==='tin'?-1:1;
+  const best=entries.reduce((a,b)=>sign*(a.metrics[0][key]-b.metrics[0][key])>=0?a:b);
+  const m=best.metrics[0], node=document.createElement('article');
+  const head=document.createElement('h3'), score=document.createElement('strong'), detail=document.createElement('p');
+  head.textContent=title+' · '+best.name;
+  score.textContent=key==='tin'?n(m[key])+' '+unit:pct(m[key]);
+  detail.textContent='答对 '+n(m.correct)+' / '+n(m.n)+' 题';
+  node.append(head,score,detail);
+  $('highlights').append(node);
+}
+const opt=(k,label)=>new Option(label,k);
+for(const id of ['a','b']){
+  for(const [key,obj] of Object.entries(ecnu)) $(id).add(opt(key,obj.name));
+  $(id).onchange=compare;
+}
+$('a').value='347-dp'; $('b').value='447-dp';
+function paired(a,b,cat){
+  const ds=Array(data.dialogs.length).fill(0);
+  let win=0,loss=0;
+  data.qs.forEach(([type,cid],i)=>{
+    if(cat===0||cat===type||(cat===6&&type<5)){
+      const x=data.correct[b][i]-data.correct[a][i];
+      ds[cid]+=x; win+=+(x>0); loss+=+(x<0);
+    }
+  });
+  return {ds,win,loss,net:win-loss};
+}
+function pValue({ds,net}){
+  const total=2**ds.length;
+  let count=0;
+  for(let mask=0;mask<total;mask++){
+    const diff=ds.reduce((s,x,i)=>s+((mask>>i)&1?x:-x),0);
+    if(Math.abs(diff)>=Math.abs(net)) count++;
+  }
+  return (count/total).toFixed(4);
+}
+function compare(){
+  const a=$('a').value,b=$('b').value, A=ecnu[a],B=ecnu[b];
+  const ma=A.metrics[0],mb=B.metrics[0], all=paired(a,b,0);
+  const rowset=[1,2,3,4,6,5,0].map(c=>{
+    const m=A.metrics[c],t=B.metrics[c], z=paired(a,b,c);
+    return {c,m,t,...z,dp:100*z.net/m.n};
+  });
+  const max=Math.max(1,...rowset.map(r=>Math.abs(r.dp)));
+  $('overall').textContent='B 相对 A　·　净增正确 '+signed(all.net)+' 题　·　准确率 '+signed((mb.acc-ma.acc).toFixed(2))+' 个百分点　·　输入 '+n(ma.tin)+' → '+n(mb.tin)+' token / 题';
+  $('diff').innerHTML=rowset.map(({c,m,t,win,loss,net,dp})=>{
+    const len=50*Math.abs(dp)/max, left=50-(dp<0?len:0);
+    const mark='<div class="delta '+shade(net)+'"><span class="track"><i style="left:'+left+'%;width:'+len+'%;background:currentColor"></i></span><b>'+signed(dp.toFixed(2))+'</b></div>';
+    const vals=[n(m.n),pct(m.acc),pct(t.acc),win,loss,signed(net),mark];
+    return '<tr class="'+(c===0?'total':c===6?'emph':'')+'"><th>'+data.cats[c]+'</th>'+vals.map(v=>'<td>'+v+'</td>').join('')+'</tr>';
+  }).join('');
+  const up=all.ds.filter(x=>x>0).length, down=all.ds.filter(x=>x<0).length;
+  $('test').textContent='按整段对话比较，'+up+' 段改善，'+(all.ds.length-up-down)+' 段持平，'+down+' 段退步。对话内汇总正确数差，再枚举 1,024 种符号翻转，双侧 p = '+pValue(all)+'。仅作探索，未校正多重比较。';
+  $('bars').innerHTML=[A,B].map((g,i)=>{
+    const m=g.metrics[0],cls=i?'good':'blue';
+    return '<article><h3 class="'+cls+'">'+(i?'B':'A')+'　'+g.name+' · 平均 '+m.messages.toFixed(1)+' 条</h3>'+
+    [...data.budgets,0].map(limit=>{
+      const v=m[limit?'r'+limit:'rec'];
+      return '<div class="mini"><div>'+(limit?limit+' 条':'全部')+'</div><span><i class="'+cls+'" style="width:'+v+'%"></i></span><b>'+pct(v)+'</b></div>';
+    }).join('')+'</article>';
+  }).join('');
+}
+const views={
+  quality:[['name','版本与分割'],['correct','正确数'],['acc','准确率'],['f1','F1'],['rec','完整召回'],['r30','前30条召回'],['tin','输入/题'],['tout','输出/题']],
+  tokens:[['name','版本与分割'],['n','题数'],['input','总输入'],['output','总输出'],['tin','输入/题'],['tout','输出/题'],['messages','去重消息/题'],['chunks','块/题']],
+  build:[['name','版本与分割'],['summary_tin','摘要输入'],['summary_tout','摘要输出'],['extraction_tin','抽取输入'],['extraction_tout','抽取输出'],['build_in','总输入'],['build_out','总输出']],
+  graph:[['name','版本与分割'],['raw_entities','原始实体'],['raw_rels','原始关系'],['nodes','保存节点'],['edges','去重关系'],['valid_edges','完整边'],['paths','来源路径'],['mib','图文件 MiB']],
+  new:[['name','版本与分割'],['summary_new_in','摘要输入'],['summary_new_out','摘要输出'],['extraction_new_in','抽取输入'],['extraction_new_out','抽取输出'],['new_in','总输入'],['new_out','总输出']],
+  layout:[['name','版本与分割'],['layout','记忆结构'],['events','事件数'],['summaries','摘要数'],['chunks','原文块数'],['duplicates','共享消息'],['failures','抽取失败块']]
+};
+const fmt=(k,v,layout)=>typeof v==='string'?v:k==='mib'?v.toFixed(1):['acc','f1','rec','r30'].includes(k)?pct(v):!layout&&['tin','tout','messages','chunks'].includes(k)?v.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}):n(v);
+let sort='acc',dir=-1;
+function render(){
+  const view=$('view').value,cat=$('cat').value,model=models[$('model').value];
+  const layout=!['quality','tokens'].includes(view),cols=views[view];
+  $('cat').disabled=layout;
+  const rows=Object.values(model).map(g=>({name:g.name,layout:g.layout,...(layout?view==='layout'?g.structure:g.build:g.metrics[cat])}));
+  if(sort) rows.sort((a,b)=>dir*(typeof a[sort]==='number'?a[sort]-b[sort]:a[sort].localeCompare(b[sort],'zh-CN')));
+  $('head').innerHTML='<tr>'+cols.map(([k,name])=>'<th><button type="button" value="'+k+'">'+name+(k===sort?(dir===1?' ↑':' ↓'):'')+'</button></th>').join('')+'</tr>';
+  $('head').querySelectorAll('button').forEach(el=>el.onclick=()=>{
+    const k=el.value;
+    dir=sort===k?-dir:['name','layout','tin','input','failures'].includes(k)?1:-1;sort=k;render();
+  });
+  const top={};
+  if(!layout)for(const k of ['acc','rec','f1','r30','tin']){
+    top[k]=(k==='tin'?Math.min:Math.max)(...rows.map(r=>r[k]));
+  }
+  $('body').innerHTML=rows.map(r=>'<tr>'+cols.map(([k])=>k==='name'?'<th>'+r.name+'</th>':'<td class="'+(top[k]===r[k]?'best':'')+'">'+fmt(k,r[k],layout)+'</td>').join('')+'</tr>').join('');
+  const tips={
+    layout:'结构按完整数据集统计，基线事件数为原始 Session 数，共享消息指被多个事件包含的不同消息。',
+    build:'用量以本地 Llama 3 的 token 计，含失败重试。按每组独立建库统计，复用的摘要或抽取结果按原始生成用量计入。可切换至“新增计算量”查看扣除复用后的记录。',
+    graph:'10 段对话分别建图后相加。完整边要求源、目标和关系名均非空。文件大小为 graph/manifest.json 的总大小，含向量、摘要、原文及来源信息。',
+    new:'按本地执行记录统计实际新增的 Llama 3 token。共享的 Session 摘要和双消息块抽取归入基线，各组不重复计算缓存命中。结果随执行顺序变化。'
+  };
+  $('detail').textContent=rows.length+' 组 · 点击列名排序。'+(layout?tips[view]:
+    '每组 '+n(rows[0].n)+' 题，'+n(rows[0].nrec)+' 题参与召回统计。'+(view==='quality'?'绿色标出当前最高得分或最低平均输入。':'')+'作答用量以 token 计，含复用回答，不含判分和抽取。');
+}
+for(const k of [0,6,1,2,3,4,5])$('cat').add(opt(k,data.cats[k]));
+$('cat').onchange=$('model').onchange=render;
+$('view').onchange=()=>{
+  sort={quality:'acc',tokens:'tin',layout:null,build:null,graph:null,new:null}[$('view').value];dir=sort==='tin'?1:-1;render();
+};
+compare();render();
+</script>
+</body></html>

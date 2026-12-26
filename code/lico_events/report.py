@@ -126,7 +126,7 @@ def details(root, show, facts=None):
         page += "<details><summary>" + name + "</summary>" + show(content) + "</details>"
         if name == "events" and "segments" in obj["parents"]:
             base = root.parent.parent / "segment" / root.parent.name
-            for mode in ("S", "SM", "SC", "SMC", "SMC_RATIO"):
+            for mode in ("S", "SM", "SC", "IIS", "SMC", "SMC_RATIO"):
                 if not (base / mode / "_SUCCESS").exists():
                     continue
                 seg = load(base / mode, "segments")

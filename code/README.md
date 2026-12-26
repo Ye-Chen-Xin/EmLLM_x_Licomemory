@@ -1,13 +1,13 @@
 # LiCoMemory × EM-LLM
 
-在本目录执行命令。上游只读使用 ../documents/LiCoMemory-main 和 ../documents/EM-LLM-model-main。实现范围是离线分割、消息级后处理与 E0/E1-M 实验链路。[仓库自带的 LoCoMo10 结果](../README.md#查看仓库自带的结果)包含对话原文，直接运行 `python3 -m scripts.segment_viewer --root examples` 即可查看，无需原始数据集和模型。
+在本目录执行命令。上游只读使用 ../documents/LiCoMemory-main 和 ../documents/EM-LLM-model-main。实现范围是离线分割、消息级后处理与 E0/E1-M 实验链路。[本地分割示例](../README.md#查看本地示例)可通过 `python3 -m scripts.segment_viewer --root examples` 查看。仓库只保留目录结构，示例和实验数据由本地提供。
 
 [功能索引](../README.md#功能索引) · [参数建议](../README.md#参数建议) · [消息级后处理对比报告](docs/message_parameters.md) · [按参数运行](docs/message_postprocess.md#按参数运行)
 
 ## 环境与检查
 
 ```bash
-cd /home/ubuntu/ycx/code/EmLLM_x_Licomemory/code
+cd code  # 从仓库根目录进入
 conda activate "$PWD/.envs/lico-core"
 bash scripts/check_env.sh
 python -m lico_events audit
@@ -109,7 +109,7 @@ v3.0.0 的 exc_block_size 为 2048，n_local 为 4096。S 直接保留初始点�
 在本目录运行 `python3 -m scripts.segment_viewer`，浏览器打开 http://127.0.0.1:8765/ 。
 远程运行时可在 VS Code 转发端口 8765，或使用 SSH 本地端口转发。
 可用 `--root artifacts --port 8765` 指定结果根目录和端口。服务只监听本机，
-仅依赖 Python 标准库及本项目，读取已有结果，不启动模型。新增实验后刷新浏览器即可。
+切点查看和关键词检索只需 Python 标准库及本项目。新增实验后刷新浏览器即可。
 
 - 默认对比 v3.3.1 和 v3.3.2 的 message_C / SMC_RATIO / c0 / D13。
   取消同步可独立选择两组对话和 Session。选择“全部”可浏览整段对话。
@@ -137,6 +137,34 @@ v3.0.0 的 exc_block_size 为 2048，n_local 为 4096。S 直接保留初始点�
   实验组、模型和方法汇总已完成的对话，覆盖分母为当前目录中全部不同的对话 ID 数。
   两组对话 ID 集合不同时仅展示各自结果。占比按总命中次数除以总切点数计算。
   切换为按次数后，带箭头指标的判优和差值按次数计算。括号内的辅助值不参与判优。
+
+### 独立切换 A/B 视图
+
+两侧可分别选「切点」或「分割事件」，例如左侧查看原文切点，右侧逐事件阅读。
+同一原文的双切点模式可恢复叠加。勾选同步后，两栏均为切点时使用相同字符位置，
+存在事件栏时按滚动进度联动。事件使用原始分割区间，已保存消息后处理范围的结果
+按该范围回放。「按完整消息回放」可将其他分割结果也展开为完整消息。
+
+### 图谱检索
+
+使用 `.envs/lico-core/bin/python -m scripts.segment_viewer` 启动可同时启用本机语义模型。
+在「图谱检索」中选择已建图的实验组和对话，每次检索在一张图内执行。
+输入实体名、短语、消息 ID（如 `D1:1`）或 `Chunk 12`，选择节点类型、Top K（1–100）。
+留空按连接数浏览。图谱读取时校验 graph、events、source 的完成标记和来源 ID。
+
+- 关键词模式使用 BM25 和名称、短语匹配加分，消息 ID 精确匹配关联的 Chunk 和事件。
+- 语义模式按需用 CPU 加载本地 BGE-M3，对问题向量和图内实体、关系向量计算余弦相似度。
+  全部类型仅返回有向量的实体及关系。单选 Chunk 或事件时按关联实体或关系的最高分排序。
+  该分数用于浏览图谱，未经过问答流程中的候选生成和 CogniRank 重排。
+- 点击 Top K 条目默认展示三层图，上层为 Session 或事件摘要，中层为实体和三元组，
+  下层为来源 Chunk。悬停三元组可高亮关联摘要及原文块，点击右侧的 # 编号查看对应原文。
+  可按单个来源 Chunk 筛选。同一个 Chunk 可能属于多个事件，图中按存档路径配对，
+  不代表块内每条事实都出自共享的那一句消息。
+- 切换至「一跳图」可查看直接连接，按上游、下游关系类型筛选、翻页或继续点击邻居。
+  图中用独立节点展示关系以保留同一对实体间的多条关系。事件和 Chunk 的前后顺序按
+  对话内的存储顺序展示。来源路径保持原有的 Chunk 与事件配对。
+- 点选 Chunk 或事件可查看相邻消息。「跳转到原文」在完整对话中定位并高亮对应消息 ID。
+  原文按源消息重建，若与已存事件的文本不同，详情同时提供存档文本供对照。
 
 ### 按完整消息回放
 

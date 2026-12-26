@@ -3,7 +3,7 @@ import torch
 from lico_events.segment import native, native_trace, refine, accumulate_events, project
 
 
-@pytest.mark.parametrize("metric", ["modularity", "conductance"])
+@pytest.mark.parametrize("metric", ["modularity", "conductance", "intra_inter_sim"])
 @pytest.mark.parametrize("offset", [0, 4, 22])
 def test_native_short_points(metric, offset):
     lib = native("../documents/EM-LLM-model-main")

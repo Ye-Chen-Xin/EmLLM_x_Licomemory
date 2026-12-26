@@ -1,6 +1,6 @@
 # 功能与配置指南
 
-可直接[查看仓库自带的结果](../../README.md#查看仓库自带的结果)。重新分割时，先按[项目首页](../../README.md)准备环境和本地资源。本文的命令从 `code/` 执行，配置项均位于 [configs/server.yaml](../configs/server.yaml) 的 `segment` 下，除非特别注明。文中的实验编号是输出目录的标识。
+已有实验产物时，可[查看本地实验结果](../../README.md#查看本地实验结果)。重新分割时，先按[项目首页](../../README.md)准备环境和本地资源。本文的命令从 `code/` 执行，配置项均位于 [configs/server.yaml](../configs/server.yaml) 的 `segment` 下，除非特别注明。文中的实验编号是输出目录的标识。
 
 ## 默认配置对照
 
@@ -54,7 +54,7 @@ LoCoMo 每个原始 Session 都有硬边界。例如 D1 结束时即使最后只
 
 例如最小长度 8、最大长度 512 时，原生累积会跳过仅相隔 5 个 token 的切点，继续等待后续切点。Session 末尾仍允许短尾。这里的 512 控制事件长度，和一次前向输入多少 token 分开设置。
 
-## 五种分割方法
+## 分割方法
 
 ```text
 原始 Session → 分块或逐消息输入 → 模型前向 ┬→ 预测损失 → Surprise 候选
@@ -70,6 +70,7 @@ Surprise 候选 → S 直接保留，或用图精修 → 长度处理 → 投影
 | S | 直接使用 Surprise 候选，跳过图精修，仍执行配置的长度处理 |
 | SM | 选择 Modularity 最大的位置 |
 | SC | 最小化上游 `conductance(...)[0]`，即两个社区的最小 Conductance |
+| IIS | I/IS，仅用于原生左搜，最大化上游 `intra_inter_sim(...)[0]`。见 [LoCoMo10 参数筛选](locomo_native_search.md) |
 | SMC | 最大化 `α log(1 + M_norm) − (1 − α) log(1 + C_norm)`，默认 α=0.5 |
 | SMC_RATIO | 最大化 `M_norm / (C_norm + ε)`，默认 ε=1e-8 |
 
@@ -249,7 +250,7 @@ D18 是 c0 的后期 Session，历史事件较多。初期历史较短，两个�
 | 双向精修，左 32、右 8 | 删除 `event_finalization`，设置 `search_policy="bidirectional"`、`search_radius=32`、`search_radius_right=8` |
 | 改用首 token 检索策略 | 将 `event_kv.policy` 改为 `"first_token"`，同时会切换事件代表 Key 和位置处理 |
 | 只保留局部历史 | 保留 `context_scope="conversation"`，将整个 `event_kv` 替换为 `{"enabled": False}` |
-| 分别试跑五种分割方法 | 在 `segment` 命令后加 `--modes S SM SC SMC SMC_RATIO`，查看时用 `--mode` 选一种 |
+| 分别试跑六种分割方法 | 在 `segment` 命令后加 `--modes S SM SC IIS SMC SMC_RATIO`，查看时用 `--mode` 选一种 |
 
 ## 历史实验说明
 
